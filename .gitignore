@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# .NET / Visual Studio
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+
+# Credentials and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+*.p12
+secrets/
+credentials/
+keys/
+credentials.json
+secrets.json
+*token*.json
+
+# Runtime data
+exports/
+logs/
+backups/
+*.log
+
+# Build artifacts
+*.deb
+*.zip
+*.tar.gz
+packages/
+dist/
+build/
+
+# Operating system
+Thumbs.db
+.DS_Store
