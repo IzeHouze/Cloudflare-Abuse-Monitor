@@ -48,4 +48,14 @@ build/
 
 # Operating system
 Thumbs.db
-.DS_Store
+.DS_Store# Allow API key management utility (source code)
+!/api/package/usr/bin/cf-api-key
+# Allow Linux package executable directory
+!/api/package/usr/bin/
+!/api/package/usr/bin/cf-api-key
+# Generated Linux build artifacts
+/collector/packages/
+/collector/staging.*
+*.deb
+*.deb.sha256
+SHA256SUMS

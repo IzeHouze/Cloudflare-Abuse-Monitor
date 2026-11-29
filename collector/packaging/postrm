@@ -1,0 +1,109 @@
+
+#!/bin/sh
+set -eu
+umask 077
+
+APP_DIR="/opt/cloudflare-events"
+CACHE_DIR="$APP_DIR/__pycache__"
+
+# @UPGRADE_COMMON@
+
+
+cleanup_cache()
+{
+    if [ -L "$APP_DIR" ]; then
+        echo "WARNING: Application directory is a symbolic link." >&2
+        return 0
+    fi
+
+    if [ -d "$CACHE_DIR" ] && [ ! -L "$CACHE_DIR" ]; then
+
+        echo "Removing generated Python bytecode..."
+
+        find "$CACHE_DIR" \
+            -maxdepth 1 \
+            -type f \
+            -name '*.pyc' \
+            -delete
+
+        rmdir "$CACHE_DIR" 2>/dev/null || true
+
+    fi
+}
+
+
+cleanup_upgrade_state()
+{
+    remove_upgrade_guard || return 1
+
+    rm -f "$TIMER_STATE_FILE" || return 1
+
+    rmdir "$STATE_DIR" 2>/dev/null || true
+}
+
+
+reload_systemd()
+{
+    if systemd_running; then
+        systemctl daemon-reload
+    fi
+}
+
+
+preservation_notice()
+{
+    echo ""
+    echo "Cloudflare Abuse Monitor removed."
+    echo ""
+    echo "Locally generated data has been preserved:"
+    echo "  $APP_DIR/events.db"
+    echo "  $APP_DIR/credentials"
+    echo "  $APP_DIR/exports/"
+    echo ""
+    echo "These files may contain sensitive information."
+    echo "Remove them manually if no longer required."
+    echo ""
+}
+
+
+case "${1:-}" in
+
+    remove|disappear)
+
+        cleanup_cache
+        cleanup_upgrade_state
+        reload_systemd
+        preservation_notice
+        ;;
+
+    purge)
+
+        cleanup_cache
+        cleanup_upgrade_state
+        reload_systemd
+
+        echo ""
+        echo "Cloudflare Abuse Monitor configuration purged."
+        echo "Database, credentials and exported reports retained."
+        echo ""
+        ;;
+
+    abort-upgrade)
+
+        echo "Attempting to recover previous collection state..."
+
+        restore_collection
+        ;;
+
+    upgrade|failed-upgrade|abort-install)
+        # Preserve application data and upgrade recovery state.
+        ;;
+
+    *)
+        echo "Unsupported postrm argument: ${1:-}" >&2
+        exit 1
+        ;;
+
+esac
+
+exit 0

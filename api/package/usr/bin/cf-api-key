@@ -1,0 +1,24 @@
+#!/usr/bin/python3
+import argparse,os,json,secrets,hashlib,tempfile,fcntl,grp
+from pathlib import Path
+p=argparse.ArgumentParser(); p.add_argument('action',choices=['create','list','revoke']); p.add_argument('--name'); p.add_argument('--scope',choices=['read','write'],default='read'); a=p.parse_args()
+if os.geteuid()!=0: p.error('Run as root')
+if a.action!='list' and (not a.name or len(a.name)>100): p.error('--name required (maximum 100 characters)')
+root=Path('/etc/cloudflare-events-api'); path=root/'keys.json'
+with open(root/'.lock','a') as lock:
+    fcntl.flock(lock,fcntl.LOCK_EX)
+    keys=json.loads(path.read_text())
+    if a.action=='list':
+        for name,item in keys.items(): print(name,item['scope'])
+        raise SystemExit
+    if a.action=='create':
+        if a.name in keys: p.error('Name already exists')
+        key=secrets.token_urlsafe(32); keys[a.name]={'hash':hashlib.sha256(key.encode()).hexdigest(),'scope':a.scope}
+    else:
+        if a.name not in keys: p.error('Unknown key')
+        del keys[a.name]
+    fd,tmp=tempfile.mkstemp(dir=root)
+    with os.fdopen(fd,'w') as f:
+        json.dump(keys,f); f.flush(); os.fsync(f.fileno()); os.fchown(f.fileno(),0,grp.getgrnam('cf-events-api').gr_gid); os.fchmod(f.fileno(),0o640)
+    os.replace(tmp,path)
+    if a.action=='create': print(key)

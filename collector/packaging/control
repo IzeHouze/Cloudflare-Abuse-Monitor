@@ -1,0 +1,16 @@
+Package: cloudflare-abuse-monitor
+Version: 0.1.3
+Section: admin
+Priority: optional
+Architecture: all
+Depends: python3 (>= 3.11), curl, jq, sqlite3, ca-certificates, systemd
+Maintainer: Izehouze Development <development@izehouze.net>
+Description: Cloudflare security event and abuse reporting monitor
+ Collects Cloudflare security events through the GraphQL API,
+ stores and deduplicates events in SQLite, classifies suspicious
+ requests, evaluates threat activity, resolves network ownership
+ using RDAP, and generates abuse reports for manual submission.
+ .
+ Includes systemd-based scheduled collection, configurable threat
+ classification, provider-specific reporting requirements, report
+ lifecycle management, and evidence export functionality.

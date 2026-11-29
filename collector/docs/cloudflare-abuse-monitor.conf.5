@@ -1,0 +1,221 @@
+.TH CLOUDFLARE-ABUSE-MONITOR.CONF 5 "2026-11-27" "Version 0.1.3" "File Formats"
+.SH NAME
+cloudflare-abuse-monitor.conf \- configuration reference for Cloudflare Abuse Monitor
+.SH DESCRIPTION
+Cloudflare Abuse Monitor uses a shell credentials file and three JSON configuration files under /opt/cloudflare-events. There is no single .conf file; this manual describes the configuration collectively.
+All files should be owned by root and restricted to mode 0600. The application directory should have mode 0700.
+.SH CREDENTIALS
+.TP
+.B CF_API_TOKEN
+Cloudflare API token with Zone Analytics Read permission, scoped to the monitored zone.
+.TP
+.B CF_ZONE_ID
+Identifier of the monitored Cloudflare zone, not the account identifier or domain name.
+.PP
+Edit the credentials file using:
+.nf
+sudo vim /opt/cloudflare-events/credentials
+.fi
+.PP
+The file is sourced by Bash. Use trusted shell assignments only. Never publish its contents, include it in a release package, or share it in diagnostic output.
+.SH COLLECTION
+The systemd timer normally runs every five minutes. The collection script uses a fifteen-minute lookback, providing overlapping query windows. Duplicate events are suppressed by the database. Cloudflare sampling, retention and query limits can affect completeness.
+.TP
+.B CF_LOOKBACK
+Optional environment variable for getevents.sh. Accepts a GNU date relative-time expression, such as "15 minutes ago". This is not a JSON configuration setting.
+.SH CLASSIFICATION.JSON
+The rules array contains ordered path-matching rules. Each rule contains:
+.TP
+.B category
+Classification label stored with the event.
+.TP
+.B severity
+Descriptive severity label.
+.TP
+.B score
+Numeric threat score. Use nonnegative integers.
+.TP
+.B patterns
+Array of Python regular expressions. Matching is case-insensitive and performed on URL-decoded request paths. The first matching rule wins.
+.TP
+.B default
+Object containing category, severity and score for unmatched requests.
+.PP
+The original release rules use the following scoring scheme:
+.nf
+Category                     Severity       Score
+CredentialDiscovery          Critical          10
+ConfigurationDiscovery       High               8
+VulnerabilityReconnaissance  High               6
+WordPressReconnaissance      Medium             4
+AdministrativeDiscovery      Medium             3
+GenericRequest               Informational      0
+Unclassified                 Informational      0
+.fi
+.PP
+Example rule (JSON):
+.nf
+{
+  "category": "ConfigurationDiscovery",
+  "severity": "High",
+  "score": 8,
+  "patterns": ["/\\\\.env(?:[./_0-9-]|$)"]
+}
+.fi
+.PP
+JSON requires backslashes in regular expressions to be escaped. Place specific rules before broader rules. A classification is an indicator of suspicious behavior, not proof of exploitation.
+.PP
+To reclassify existing events after changing rules:
+.nf
+sudo python3 /opt/cloudflare-events/classifier.py \e
+    --reclassify
+.fi
+This changes stored classifications; it does not rewrite previously submitted reports. Back up the database first.
+.SH EVALUATION.JSON
+The following values are the original development defaults. Inspect the installed file for the effective release settings and local overrides.
+.TP
+.B evaluation_window_hours (12)
+Rolling observation window in hours.
+.TP
+.B report_cooldown_days (7)
+Minimum interval used to suppress repeated reports after a recorded submission for an IP address.
+.TP
+.B rdap_cache_hours (168)
+Lifetime of cached network registration information, in hours.
+.TP
+.B excluded_ips ([])
+Array of IP address strings excluded from evaluation.
+.TP
+.B excluded_asns ([])
+Array of numeric autonomous system numbers excluded from evaluation. Excluding an ASN can suppress legitimate findings across a large network; use narrowly scoped exclusions where possible.
+.SS Thresholds
+The thresholds object contains the following settings. The evaluator identifies candidates when any configured threshold condition is met, rather than requiring every condition simultaneously.
+.TP
+.B cumulative_threat_score (500)
+Minimum cumulative score.
+.TP
+.B minimum_suspicious_requests (100)
+Minimum number of suspicious requests.
+.TP
+.B minimum_distinct_sensitive_paths (10)
+Minimum number of distinct sensitive paths associated with credential or configuration discovery.
+.TP
+.B burst_window_seconds (60)
+Duration of the sliding burst observation window, in seconds.
+.TP
+.B burst_distinct_suspicious_paths (25)
+Minimum number of distinct suspicious paths within the burst window.
+.PP
+Evaluation deduplicates requests by IP address and Ray ID to reduce inflation caused by multiple recorded security actions. Scores are heuristic indicators, not probabilities of compromise.
+.SS Reporting
+The reporting object contains policy settings. Keep require_manual_approval set to true and automatic_email_delivery set to false. Version 0.1.0 is a manual reporting application; these settings do not provide an automatic delivery implementation.
+.TP
+.B organization
+Optional reporting organization or signature text.
+.TP
+.B contact_email
+Optional reporting contact address. Use an address controlled by the administrator; verify its inclusion in generated reports before submission.
+.PP
+Do not place passwords or API tokens in the reporting object.
+.SH PROVIDERS.JSON
+The providers array describes known network operators and their reporting requirements. The default object specifies fallback handling when no provider matches.
+.TP
+.B name
+Provider display name.
+.TP
+.B asns
+Array of numeric autonomous system numbers.
+.TP
+.B rdap_network_patterns
+Array of regular expressions matching RDAP network names. Provider resolution uses both ASN and network-name matching.
+.TP
+.B reporting_method
+Preferred reporting workflow, such as WebForm or ManualReview.
+.TP
+.B reporting_url
+Provider reporting form URL.
+.TP
+.B abuse_email
+Known abuse contact address, or null if unavailable. An address in this file is not proof of current validity.
+.TP
+.B allow_automatic_email
+Keep false. Automatic email delivery is not implemented in this release.
+.TP
+.B last_verified
+Date of the recorded provider information verification.
+.TP
+.B notes
+Administrative notes about reporting preferences or contact validity.
+.SS Submission requirements
+A provider may include a submission_requirements object describing its observed reporting form behavior:
+.TP
+.B complaint_max_chars
+Maximum complaint text length.
+.TP
+.B attachments_supported
+Boolean indicating whether attachments were observed to be supported.
+.TP
+.B attachment_format
+Expected attachment format, such as txt.
+.TP
+.B captcha_observed
+Whether a CAPTCHA was observed during testing.
+.TP
+.B confirmation_reference_provided
+Whether a confirmation reference was observed.
+.TP
+.B last_tested
+Date the reporting workflow was tested.
+.PP
+These fields record provider-specific observations, not guarantees of current form behavior. Review provider instructions before submission. Unknown or invalid contacts require manual review. Network registration identifies a network operator, not necessarily the person responsible for traffic.
+.SH VALIDATION
+Validate JSON syntax after editing:
+.nf
+sudo python3 -m json.tool \e
+    /opt/cloudflare-events/classification.json >/dev/null
+sudo python3 -m json.tool \e
+    /opt/cloudflare-events/evaluation.json >/dev/null
+sudo python3 -m json.tool \e
+    /opt/cloudflare-events/providers.json >/dev/null
+.fi
+.PP
+JSON syntax validation does not verify semantic correctness, regular expressions, or supported settings. Test configuration changes with the evaluator before generating reports:
+.nf
+sudo python3 /opt/cloudflare-events/evaluator.py
+.fi
+.PP
+The scheduled collector and classifier read their configuration when invoked. Avoid editing configuration during an active collection cycle. For systemd unit changes, use systemctl edit and daemon-reload as appropriate.
+.SH FILES
+.TP
+.I /opt/cloudflare-events/credentials
+Local API credentials, not distributed in the package.
+.TP
+.I /opt/cloudflare-events/credentials.example
+Empty credentials template.
+.TP
+.I /opt/cloudflare-events/classification.json
+Ordered classification rules and default classification.
+.TP
+.I /opt/cloudflare-events/evaluation.json
+Evaluation thresholds, exclusions and reporting policy.
+.TP
+.I /opt/cloudflare-events/providers.json
+Provider definitions and reporting requirements.
+.TP
+.I /opt/cloudflare-events/events.db
+SQLite event, registry and reporting database.
+.SH SECURITY
+Keep configuration and credentials restricted to trusted administrators. Do not interpret blocked or challenged traffic as evidence of successful compromise. Review all reports and attachments before submission, and disclose only information necessary to document the observed activity.
+.SH PACKAGE UPGRADES
+The three JSON files are declared Debian conffiles. Debian preserves administrator modifications according to its conffile handling rules. Review configuration differences during upgrades. Credentials and the database are locally generated and are intended to be preserved on removal and purge.
+.SH CIDR EXCLUSIONS
+Optional evaluation.json exclusions array entries contain cidr, reason and expires_at (UTC timestamp ending Z or null). Existing IP and ASN exclusions remain supported. See README.md for examples.
+.SH RELEASE STATUS
+Development preview. Isolated regression tests passed; target lifecycle and live systemd validation pending.
+
+.SH SEE ALSO
+.BR cloudflare-abuse-monitor (8),
+.BR cloudflare-abuse-reporter (8),
+.BR systemctl (1),
+.BR journalctl (1),
+.BR vim (1)

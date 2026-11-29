@@ -1,0 +1,38 @@
+
+#!/bin/sh
+set -eu
+
+TIMER="cloudflare-events.timer"
+SERVICE="cloudflare-events.service"
+
+case "${1:-}" in
+    remove|deconfigure)
+
+        echo "Stopping Cloudflare Abuse Monitor..."
+
+        if [ -d /run/systemd/system ]; then
+
+            systemctl stop "$TIMER"
+            systemctl stop "$SERVICE"
+
+            if [ "$1" = "remove" ]; then
+                systemctl disable "$TIMER"
+            fi
+
+        fi
+
+        echo "Collected data and credentials will be preserved."
+        ;;
+
+    upgrade|failed-upgrade)
+        # Upgrade suspension is handled by the incoming preinst.
+        # Preserve persistent timer enablement.
+        ;;
+
+    *)
+        echo "Unsupported prerm argument: ${1:-}" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

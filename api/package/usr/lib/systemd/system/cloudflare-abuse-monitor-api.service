@@ -1,0 +1,20 @@
+[Unit]
+Description=Cloudflare Abuse Monitor HTTP API
+Requires=cloudflare-abuse-monitor-api-broker.socket
+After=cloudflare-abuse-monitor-api-broker.socket
+[Service]
+User=cf-events-api
+Group=cf-events-api
+WorkingDirectory=/opt/cloudflare-events-api
+ExecStart=/usr/bin/python3 -m uvicorn main:app --host 127.0.0.1 --port 8090 --no-access-log --no-proxy-headers --limit-concurrency 16
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+[Install]
+WantedBy=multi-user.target

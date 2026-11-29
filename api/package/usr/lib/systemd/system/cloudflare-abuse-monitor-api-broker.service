@@ -1,0 +1,16 @@
+[Unit]
+Description=Cloudflare Abuse Monitor restricted backend broker
+[Service]
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/cloudflare-events-api/broker.py
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/cloudflare-events
+InaccessiblePaths=-/opt/cloudflare-events/credentials
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+UMask=0077

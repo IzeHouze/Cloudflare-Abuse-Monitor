@@ -1,0 +1,23 @@
+
+[Unit]
+Description=Cloudflare Security Event Collector
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/cloudflare-abuse-monitor/upgrade-state
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/cloudflare-events
+ExecStart=/usr/bin/python3 /opt/cloudflare-events/collector.py
+ExecStartPost=/usr/bin/python3 /opt/cloudflare-events/classifier.py
+
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/cloudflare-events
+TimeoutStartSec=120

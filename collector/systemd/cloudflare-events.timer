@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect Cloudflare Security Events Every 5 Minutes
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+AccuracySec=1s
+Unit=cloudflare-events.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,135 @@
+
+#!/bin/sh
+set -eu
+umask 077
+
+PACKAGE="cloudflare-abuse-monitor"
+APP="/opt/cloudflare-events"
+
+# @UPGRADE_COMMON@
+
+
+abort_install()
+{
+    echo >&2
+    echo "ERROR: Cloudflare Abuse Monitor installation blocked." >&2
+    echo "$1" >&2
+    echo "Review the existing installation before continuing." >&2
+    exit 1
+}
+
+
+validate_installation()
+{
+    if [ -L "$APP" ]; then
+        abort_install "Application directory is a symbolic link: $APP"
+    fi
+
+    if [ -e "$APP" ] && [ ! -d "$APP" ]; then
+        abort_install "Application path is not a directory: $APP"
+    fi
+
+    for UNIT in \
+        /etc/systemd/system/cloudflare-events.service \
+        /etc/systemd/system/cloudflare-events.timer
+    do
+        if [ -e "$UNIT" ] || [ -L "$UNIT" ]; then
+            abort_install "Existing local systemd unit detected: $UNIT"
+        fi
+    done
+
+    for FILE in \
+        getevents.sh \
+        lookupabuse.sh \
+        initdb.py \
+        collector.py \
+        classifier.py \
+        evaluator.py \
+        registry.py \
+        providers.py \
+        reporter.py \
+        scores.py \
+        health.py \
+        schema.sql \
+        credentials.example \
+        classification.json \
+        evaluation.json \
+        providers.json
+    do
+        TARGET="$APP/$FILE"
+
+        if [ -L "$TARGET" ]; then
+            abort_install "Unexpected symbolic link: $TARGET"
+        fi
+
+        if [ -e "$TARGET" ]; then
+
+            if [ ! -f "$TARGET" ]; then
+                abort_install "Unexpected file type: $TARGET"
+            fi
+
+            if ! dpkg-query -S "$TARGET" 2>/dev/null |
+                grep -Fxq "$PACKAGE: $TARGET"
+            then
+                abort_install "Unmanaged application file detected: $TARGET"
+            fi
+
+        fi
+    done
+
+    for FILE in \
+        credentials \
+        events.db \
+        events.db-wal \
+        events.db-shm
+    do
+        TARGET="$APP/$FILE"
+
+        if [ -L "$TARGET" ]; then
+            abort_install "Unexpected symbolic link: $TARGET"
+        fi
+
+        if [ -e "$TARGET" ] && [ ! -f "$TARGET" ]; then
+            abort_install "Unexpected file type: $TARGET"
+        fi
+    done
+
+    echo "Cloudflare Abuse Monitor pre-installation checks passed."
+}
+
+
+case "${1:-}" in
+
+    install)
+        validate_installation
+        ;;
+
+    upgrade)
+        validate_installation
+
+        if ! suspend_collection; then
+
+            echo "ERROR: Unable to suspend collection." >&2
+            echo "Upgrade aborted." >&2
+            echo "Inspect saved upgrade state before resuming collection." >&2
+
+            exit 1
+
+        fi
+        ;;
+
+    abort-upgrade)
+        echo "Upgrade aborted."
+        echo "Attempting to restore previous collection state..."
+
+        restore_collection
+        ;;
+
+    *)
+        echo "Unsupported preinst argument: ${1:-}" >&2
+        exit 1
+        ;;
+
+esac
+
+exit 0

@@ -1,0 +1,27 @@
+# Default text normalization
+* text=auto
+# Linux applications
+/collector/** text eol=lf
+/api/** text eol=lf
+# Windows application
+*.cs text eol=crlf
+*.csproj text eol=crlf
+*.sln text eol=crlf
+# Repository metadata and documentation
+.gitattributes text eol=lf
+.gitignore text eol=lf
+*.md text eol=lf
+# Binary files
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.deb binary
+*.dll binary
+*.exe binary
+# Allow intentional Markdown line breaks
+*.md whitespace=-blank-at-eol

@@ -1,0 +1,314 @@
+.TH CLOUDFLARE-ABUSE-MONITOR 8 "2026-11-28" "Version 0.1.3" "System Administration"
+.SH NAME
+cloudflare-abuse-monitor \- collect, classify and evaluate Cloudflare security events
+.SH SYNOPSIS
+.B sudo systemctl start cloudflare-events.service
+.br
+.B sudo systemctl enable --now cloudflare-events.timer
+.br
+.B sudo python3 /opt/cloudflare-events/evaluator.py
+.SH DESCRIPTION
+Cloudflare Abuse Monitor collects security events using the Cloudflare GraphQL API,
+stores and deduplicates them in SQLite, classifies request paths, evaluates suspicious
+activity, resolves network ownership through RDAP and prepares abuse reports for
+manual review and submission.
+.PP
+There is no executable named cloudflare-abuse-monitor. Administration is performed
+through systemd and the scripts listed below. No additional inbound network ports
+are required.
+.SH REQUIREMENTS
+Debian 13 is the development platform. Python 3.11 or later, Bash, curl, jq,
+SQLite, CA certificates, systemd, working DNS and outbound HTTPS are required.
+APT resolves declared package dependencies. Other Debian releases have not been validated.
+.SH INSTALLATION
+See INSTALL.md supplied with the release for the complete installation procedure.
+Verify the release checksum and use APT to install the local Debian package.
+Do not install over an existing manually deployed instance without a validated
+migration procedure.
+.PP
+The package is designed to initialize a fresh database and create an empty credentials
+file without enabling the collection timer. Configure and test credentials before
+starting scheduled collection.
+.SH CONFIGURATION
+All application configuration resides in /opt/cloudflare-events/.
+.TP
+.B credentials
+Root-only Bash assignments CF_API_TOKEN and CF_ZONE_ID. Use a token restricted to
+Zone / Analytics / Read for the monitored zone. Never use the global API key.
+Edit with sudo vim and retain mode 0600. The file is sourced as shell code;
+only trusted assignments should be present.
+.TP
+.B classification.json
+Ordered request-path classification patterns, categories, severity and scores.
+.TP
+.B evaluation.json
+Evaluation window, thresholds, cooldown, RDAP cache duration, exclusions and reporting settings.
+Keep manual approval enabled and automatic email delivery disabled.
+.TP
+.B providers.json
+Provider matching and reporting methods, contact details and submission requirements.
+Verify provider requirements before submission.
+.PP
+Validate edited JSON files, for example:
+.nf
+sudo python3 -m json.tool /opt/cloudflare-events/evaluation.json >/dev/null
+.fi
+.PP
+JSON syntax validation does not establish semantic validity. The three JSON files
+are registered as Debian conffiles.
+.SH SYSTEMD
+.TP
+.B cloudflare-events.service
+Oneshot service running collector.py followed by classifier.py as root.
+A successful completed service may be inactive between runs.
+.TP
+.B cloudflare-events.timer
+Schedules collection every five minutes. The default query lookback is 15 minutes.
+Overlapping events are deduplicated. Persistent scheduling does not guarantee
+complete recovery of events after outages.
+.PP
+Test collection before enabling the timer:
+.nf
+sudo systemctl start cloudflare-events.service
+sudo journalctl -u cloudflare-events.service -n 50 --no-pager
+.fi
+.PP
+Enable and inspect scheduling:
+.nf
+sudo systemctl enable --now cloudflare-events.timer
+systemctl list-timers --all cloudflare-events.timer
+systemctl status cloudflare-events.timer --no-pager
+.fi
+.PP
+Follow logs (Ctrl+C to exit):
+.nf
+sudo journalctl -u cloudflare-events.service -f
+.fi
+.PP
+Stop scheduled collection and any running service:
+.nf
+sudo systemctl stop cloudflare-events.timer
+sudo systemctl stop cloudflare-events.service
+.fi
+.PP
+Disable future scheduled starts:
+.nf
+sudo systemctl disable --now cloudflare-events.timer
+.fi
+.PP
+Local units in /etc/systemd/system/ override packaged units in
+/usr/lib/systemd/system/. Inspect effective definitions using systemctl cat.
+.SH ADMINISTRATION COMMANDS
+Run the following commands with root privileges. Paths are absolute.
+.TP
+.B getevents.sh
+Fetch recent Cloudflare security events as JSON without inserting them into SQLite.
+The CF_LOOKBACK environment variable can override the default lookback.
+Responses may contain sensitive evidence.
+.TP
+.B collector.py
+Collect and insert events, recording collection results. Normally invoked by systemd.
+.TP
+.B classifier.py
+Classify previously unclassified events. The --reclassify option recalculates
+classification for existing events; use deliberately after rule changes.
+.TP
+.B evaluator.py
+Evaluate stored suspicious activity against configured thresholds. Outputs JSON;
+does not create or submit reports.
+.TP
+.B registry.py IP
+Resolve network registration and abuse contact information through RDAP.
+.TP
+.B lookupabuse.sh IP
+Display RDAP network and abuse contact information.
+.TP
+.B providers.py IP ASN
+Resolve provider-specific reporting information.
+.TP
+.B reporter.py --generate
+Generate pending reports for eligible candidates, subject to suppression rules.
+.TP
+.B reporter.py --list
+List existing reports.
+.TP
+.B reporter.py --show ID
+Display a report for review. Use its actual numeric ID.
+.PP
+For example:
+.nf
+sudo python3 /opt/cloudflare-events/evaluator.py
+sudo python3 /opt/cloudflare-events/reporter.py --generate
+sudo python3 /opt/cloudflare-events/reporter.py --list
+.fi
+.PP
+The supplied timer does not schedule report generation or submission.
+.SH THREAT SCORE REPORTING
+The scores.py utility displays the top 20 source IP addresses
+ranked by cumulative threat score.
+.PP
+Requests are deduplicated by client IP and Ray ID, retaining
+the highest threat score for each request.
+.TP
+.B sudo python3 /opt/cloudflare-events/scores.py
+Display scores across the entire collection history.
+.TP
+.B sudo python3 /opt/cloudflare-events/scores.py --all
+Explicitly select the entire collection history.
+.TP
+.B sudo python3 /opt/cloudflare-events/scores.py --24h
+Display scores within the previous 24 hours using UTC.
+.TP
+.B sudo python3 /opt/cloudflare-events/scores.py --help
+Display command usage.
+.PP
+The report includes the following columns:
+.TP
+.B ClientIP
+Source IPv4 or IPv6 address.
+.TP
+.B Requests
+Number of unique classified requests.
+.TP
+.B Suspicious
+Number of unique requests with a positive threat score.
+.TP
+.B MaxScore
+Highest individual request threat score.
+.TP
+.B TotalScore
+Cumulative threat score for the selected observation window.
+.PP
+Score reporting opens the database in read-only mode.
+It does not generate abuse reports, perform registry lookups
+or modify stored records.
+.PP
+Historical threat scores do not necessarily indicate current
+eligibility for abuse reporting. Use evaluator.py to evaluate
+current reporting candidates.
+.SH OPERATIONAL INTELLIGENCE
+.B health.py --json
+reports read-only diagnostics (exit 0 healthy, 1 warning, 2 error).
+.PP
+.B evaluator.py --explain
+shows thresholds and reporting suppression; --ip ADDRESS filters results.
+.SH DATABASE
+The events.db SQLite database uses WAL mode. Fresh initialization uses schema.sql
+and sets user_version to 1. Existing databases are not overwritten by initdb.py;
+this does not verify schema compatibility or perform migrations.
+.TP
+.B SecurityEvents
+Collected events, request details and classifications.
+.TP
+.B IPRegistry
+Cached network registration and abuse contact information.
+.TP
+.B AbuseReports
+Report queue, evidence snapshots and submission status.
+.TP
+.B CollectionHistory
+Collection execution history and event counts.
+.PP
+Inspect database integrity:
+.nf
+sudo sqlite3 -readonly /opt/cloudflare-events/events.db \\
+  'PRAGMA integrity_check; PRAGMA user_version;'
+.fi
+.PP
+A fresh healthy database returns ok and 1. Inspect collection history:
+.nf
+sudo sqlite3 -readonly -header -column \\
+  /opt/cloudflare-events/events.db \\
+  'SELECT CollectionID, Status, EventsReceived, EventsInserted, \\
+  EventsDuplicated FROM CollectionHistory \\
+  ORDER BY CollectionID DESC LIMIT 5;'
+.fi
+.SH SECURITY
+Application files and local data are restricted to root. Keep credentials at mode
+0600 and the application directory at mode 0700. Do not enable shell tracing
+when handling credentials. Protect database files, exports and backups.
+.PP
+Suspicious request paths are indicators, not proof of successful compromise or
+network-owner involvement. Review evidence and provider contact details before
+manual submission. RDAP contacts may be invalid or unverified.
+.PP
+Cloudflare sampling, retention and query limits may omit events. A successful
+collection does not establish complete coverage. Link injection is not equivalent
+to a blocked request. Do not infer origin access from edge events alone.
+.SH TROUBLESHOOTING
+.TP
+.B API errors
+Check credentials, zone scope, token expiry, DNS and outbound HTTPS. Test without
+inserting events:
+.nf
+sudo /opt/cloudflare-events/getevents.sh | \\
+  jq '{errors, zones: (.data.viewer.zones | length)}'
+.fi
+Expect no GraphQL errors and one zone. HTTP success alone is insufficient.
+.TP
+.B Collection failure
+Inspect the service journal and CollectionHistory. Zero events can be normal.
+.TP
+.B No reports generated
+Review evaluation thresholds, window, exclusions, active reports and cooldown.
+.TP
+.B Timer failure
+Inspect systemctl status and systemctl cat for both units; check that systemd is running.
+.SH MAINTENANCE
+Stop the timer and service before maintenance and avoid concurrent reporting commands.
+Use SQLite's backup command rather than copying only the main database file while
+WAL data may exist. For example, create a private backup directory and database copy:
+.nf
+sudo install -d -m 700 /root/cloudflare-monitor-backup
+sudo sqlite3 /opt/cloudflare-events/events.db \\
+  '.backup /root/cloudflare-monitor-backup/events.db'
+sudo chmod 600 /root/cloudflare-monitor-backup/events.db
+.fi
+.PP
+Also preserve credentials, the three JSON configuration files and required exports.
+Keep secure off-host backups. Restart the timer only if it was previously active.
+Automatic event retention is not implemented; monitor disk usage.
+.SH REMOVAL AND UPGRADES
+Use sudo apt remove cloudflare-abuse-monitor to remove the package, or apt purge
+to additionally remove packaged configuration. Maintainer scripts are intended to
+stop and disable collection and retain local credentials, database and exports,
+even on purge. Revoke unused API tokens and securely dispose of retained data when
+appropriate.
+.PP
+Back up before upgrades. Schema migration and coordination with an active collector
+are not implemented. Do not perform an in-place upgrade until a validated procedure exists.
+.SH FILES
+.TP
+.I /opt/cloudflare-events/
+Application directory, configuration and local data.
+.TP
+.I /opt/cloudflare-events/credentials.example
+Packaged empty credentials template.
+.TP
+.I /opt/cloudflare-events/events.db
+SQLite database.
+.TP
+.I /opt/cloudflare-events/schema.sql
+Fresh database schema.
+.TP
+.I /opt/cloudflare-events/exports/
+Report exports, when created.
+.TP
+.I /usr/lib/systemd/system/cloudflare-events.service
+Packaged service unit.
+.TP
+.I /usr/lib/systemd/system/cloudflare-events.timer
+Packaged timer unit.
+.SH RELEASE STATUS
+Development preview. Isolated regression tests passed; target lifecycle and live systemd validation pending.
+
+.SH SEE ALSO
+.BR systemctl (1),
+.BR journalctl (1),
+.BR systemd.timer (5),
+.BR systemd.service (5),
+.BR apt (8),
+.BR dpkg (1),
+.BR sqlite3 (1)
+.PP
+INSTALL.md, supplied with the release.

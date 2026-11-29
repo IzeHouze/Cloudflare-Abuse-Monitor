@@ -1,0 +1,234 @@
+.TH CLOUDFLARE-ABUSE-REPORTER 8 "November 2026" "Version 0.1.3" "System Administration"
+.SH NAME
+cloudflare-abuse-reporter \- generate, review, export and track abuse reports
+.SH SYNOPSIS
+.nf
+sudo python3 /opt/cloudflare-events/reporter.py \-\-generate
+sudo python3 /opt/cloudflare-events/reporter.py \-\-list
+sudo python3 /opt/cloudflare-events/reporter.py \-\-show ID
+.fi
+.SH DESCRIPTION
+The reporter evaluates collected Cloudflare security events, identifies
+reporting candidates, resolves network registration information using RDAP,
+and prepares evidence for manual submission to network providers.
+It does not automatically transmit abuse reports.
+.PP
+The collector and classifier must have populated the local database before
+meaningful reports can be generated. Scheduled collection does not itself
+schedule report generation.
+.SH OPTIONS
+All commands below are options to
+.B /opt/cloudflare-events/reporter.py
+and should be executed using Python 3 with root privileges.
+Replace ID with the numeric report identifier.
+.TP
+.B \-\-generate
+Evaluate recent activity and generate eligible pending reports. Existing active
+reports and cooldown restrictions can suppress generation.
+.TP
+.B \-\-list
+List stored reports and their status.
+.TP
+.B \-\-show ID
+Display a stored report for review.
+.TP
+.B \-\-refresh ID
+Refresh a pending or deferred report using available evidence. Review the
+updated report before approving it.
+.TP
+.B \-\-approve ID
+Approve a report for manual submission. Approval does not transmit it.
+.TP
+.B \-\-defer ID
+Postpone a report for later review.
+.TP
+.B \-\-dismiss ID
+Dismiss a report that should not be submitted.
+.TP
+.B \-\-export ID
+Export an approved report and its supporting evidence for manual submission.
+.TP
+.B \-\-submitted ID
+Record an approved report as submitted after actual external submission.
+.TP
+.B \-\-reference TEXT
+Optional external confirmation reference when recording submission. Omit this
+option if the provider does not issue a reference.
+.SH REPORTING WORKFLOW
+.SS 1. Evaluate activity
+Run the evaluator to inspect candidates without generating reports:
+.PP
+.nf
+sudo python3 /opt/cloudflare-events/evaluator.py
+.fi
+.SS 2. Generate and list reports
+.nf
+sudo python3 /opt/cloudflare-events/reporter.py \-\-generate
+sudo python3 /opt/cloudflare-events/reporter.py \-\-list
+.fi
+.SS 3. Review evidence
+.nf
+sudo python3 /opt/cloudflare-events/reporter.py \-\-show 1
+.fi
+.PP
+Report 1 is an example. Use the actual identifier from the report list.
+Check the source IP, observation interval, requested paths, security actions,
+provider information and proposed complaint. Confirm that the evidence
+supports the complaint and that the provider contact is appropriate.
+.SS 4. Decide whether to proceed
+Approve a justified report, defer one requiring investigation, or dismiss an
+unsuitable report. For example:
+.PP
+.nf
+sudo python3 /opt/cloudflare-events/reporter.py \-\-approve 1
+.fi
+.PP
+Alternatively, use \-\-defer 1 or \-\-dismiss 1 as appropriate.
+.SS 5. Export the approved report
+.nf
+sudo python3 /opt/cloudflare-events/reporter.py \-\-export 1
+.fi
+.PP
+Inspect the output location reported by the application and review the
+exported files before sharing them.
+.SS 6. Submit manually
+Use the provider's verified reporting channel. Follow its current character
+limits and attachment requirements. Do not assume that RDAP email addresses
+are valid or that a provider accepts unsolicited automated reports.
+.SS 7. Record submission
+Only after successful external submission, execute:
+.PP
+.nf
+sudo python3 /opt/cloudflare-events/reporter.py \-\-submitted 1
+.fi
+.PP
+If a confirmation reference is provided, it may be recorded as follows:
+.PP
+.nf
+sudo python3 /opt/cloudflare-events/reporter.py \\
+    \-\-submitted 1 \-\-reference 'CASE-12345'
+.fi
+.SH REPORT STATUS
+.TP
+.B Pending
+Generated and awaiting review.
+.TP
+.B Approved
+Reviewed and authorized for manual submission.
+.TP
+.B Deferred
+Postponed for further investigation or later review.
+.TP
+.B Dismissed
+Rejected for submission.
+.TP
+.B Submitted
+Recorded as externally submitted by the administrator. This status is not
+independent confirmation that the provider received or acted on the report.
+.PP
+Pending, Approved and Deferred reports are treated as active for duplicate
+suppression. Submitted reports should be retained as historical evidence.
+.SH EVALUATION AND DUPLICATE SUPPRESSION
+The evaluator uses configurable observation windows, threat scores, suspicious
+request counts, distinct sensitive paths and burst activity. Matching a
+threshold identifies a candidate, not proof of malicious intent.
+.PP
+The reporter suppresses duplicate active reports for the same IP address and
+applies the configured reporting cooldown. The initial cooldown is seven days;
+consult evaluation.json for the effective local setting. Previously reported
+observation intervals can also suppress repeated reports.
+.PP
+Multiple Cloudflare actions associated with one request can appear in the
+collected data. Evaluation deduplicates by client IP and Ray ID. Cloudflare
+analytics may be sampled and should not be represented as a complete log.
+.SH PROVIDER RESOLUTION
+RDAP provides network registration and abuse contact information. Provider
+configuration can identify preferred reporting methods and web forms.
+Registration information identifies the network, not necessarily the person
+or organization responsible for a request.
+.PP
+An invalid, unvalidated or missing contact requires manual verification.
+Provider requirements and URLs may change. Review them before submission.
+.SH EXPORT FILES
+.TP
+.B complaint.txt
+Complaint text intended for the provider's reporting form.
+.TP
+.B evidence.txt
+Human-readable supporting evidence.
+.TP
+.B submission.txt
+Submission guidance for the administrator.
+.TP
+.B evidence.json
+Structured internal evidence. Review and redact sensitive information before
+any external disclosure; do not attach this file by default.
+.SH CONFIGURATION
+.TP
+.I /opt/cloudflare-events/evaluation.json
+Evaluation thresholds, observation window, cooldown, exclusions and reporting
+settings.
+.TP
+.I /opt/cloudflare-events/classification.json
+Request classification patterns, severity and scoring.
+.TP
+.I /opt/cloudflare-events/providers.json
+Provider identification and reporting requirements.
+.PP
+Review exclusions for known legitimate scanners and authorized testing.
+Configure an appropriate reporting organization and contact address if desired.
+Never place API tokens or passwords in complaint text or evidence attachments.
+.SH SECURITY AND RESPONSIBLE REPORTING
+A suspicious path, high score or blocked request does not establish successful
+compromise. Distinguish blocked requests from other Cloudflare actions,
+including link maze injection. Do not claim that a request reached the origin
+unless independent evidence establishes that fact.
+.PP
+Use factual language, UTC observation times and representative evidence.
+Avoid attributing activity to a network owner solely because of IP registration.
+Review evidence for credentials, personal information and unnecessary internal
+infrastructure details before disclosure. Keep exports and the database
+restricted to authorized administrators.
+.SH TROUBLESHOOTING
+.TP
+.B No candidates or reports generated
+Check collection and classification, evaluation thresholds, observation window,
+exclusions, active reports and cooldown restrictions.
+.TP
+.B Provider lookup fails
+Check outbound HTTPS connectivity and RDAP availability. Verify the reporting
+channel manually before submission.
+.TP
+.B Export or submission status update rejected
+Check the report identifier and status. Export and submission recording require
+an approved report.
+.TP
+.B Collection appears stale
+Inspect the timer and collector journal:
+.PP
+.nf
+sudo systemctl status cloudflare-events.timer
+sudo journalctl -u cloudflare-events.service -n 50
+.fi
+.SH FILES
+.TP
+.I /opt/cloudflare-events/reporter.py
+Reporting command-line utility.
+.TP
+.I /opt/cloudflare-events/evaluator.py
+Candidate evaluation utility.
+.TP
+.I /opt/cloudflare-events/events.db
+SQLite database containing events, registration data and report history.
+.TP
+.I /opt/cloudflare-events/exports/
+Local report export directory.
+.SH RELEASE STATUS
+Development preview. Isolated regression tests passed; target lifecycle and live systemd validation pending.
+
+.SH SEE ALSO
+.BR cloudflare-abuse-monitor (8),
+.BR python3 (1),
+.BR systemctl (1),
+.BR journalctl (1),
+.BR sqlite3 (1)

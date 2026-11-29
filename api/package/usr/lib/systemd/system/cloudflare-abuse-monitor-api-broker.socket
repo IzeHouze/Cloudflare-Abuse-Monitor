@@ -1,0 +1,10 @@
+[Unit]
+Description=Cloudflare Abuse Monitor private broker socket
+[Socket]
+ListenStream=/run/cloudflare-events-api.sock
+SocketUser=root
+SocketGroup=cf-events-api
+SocketMode=0660
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

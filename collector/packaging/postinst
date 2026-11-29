@@ -1,0 +1,72 @@
+
+#!/bin/sh
+set -eu
+umask 077
+
+APP_DIR="/opt/cloudflare-events"
+
+# @UPGRADE_COMMON@
+
+
+case "${1:-}" in
+
+    configure)
+
+        echo "Configuring Cloudflare Abuse Monitor..."
+
+        install -d -o root -g root -m 700 "$APP_DIR"
+
+        # Create credentials only when absent.
+        if [ ! -e "$APP_DIR/credentials" ]; then
+
+            install -o root -g root -m 600 \
+                "$APP_DIR/credentials.example" \
+                "$APP_DIR/credentials"
+
+            echo "Cloudflare credentials template created."
+
+        fi
+
+        # Initialize or validate the database.
+        # Failure prevents collection restoration.
+        /usr/bin/python3 "$APP_DIR/initdb.py"
+
+        if systemd_running; then
+            systemctl daemon-reload
+        fi
+
+        # Clear the upgrade guard and restore the timer.
+        restore_collection
+
+        echo ""
+        echo "Cloudflare Abuse Monitor configured."
+        echo ""
+
+        if [ -z "${2:-}" ]; then
+
+            echo "Before enabling collection, configure:"
+            echo "  $APP_DIR/credentials"
+            echo ""
+            echo "To enable scheduled collection:"
+            echo "  sudo systemctl enable --now cloudflare-events.timer"
+
+        else
+
+            echo "Package configuration completed."
+            echo "Existing timer enablement settings preserved."
+
+        fi
+
+        echo ""
+        ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+
+        echo "Attempting to recover previous collection state..."
+
+        restore_collection
+        ;;
+
+esac
+
+exit 0

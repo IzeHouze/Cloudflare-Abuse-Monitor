@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then
+  systemctl stop cloudflare-abuse-monitor-api.service cloudflare-abuse-monitor-api-broker.socket cloudflare-abuse-monitor-api-broker.service
+  if [ "$1" = remove ]; then systemctl disable cloudflare-abuse-monitor-api.service cloudflare-abuse-monitor-api-broker.socket; fi
+fi
