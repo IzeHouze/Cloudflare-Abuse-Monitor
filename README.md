@@ -121,9 +121,6 @@ BUILD_ROOT="$BUILD_DIR" bash api/build-package.sh
 
 Package construction does not install or upgrade the running services.
 
-Generated Debian packages and release archives should be distributed
-through GitHub Releases rather than committed to the source tree.
-
 Standalone release archive assembly and installer lifecycle validation
 are separate from package construction and functional testing.
 
