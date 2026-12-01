@@ -3,12 +3,16 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.pytest_cache/
+.coverage
 
-# Databases
+# Databases and SQLite runtime files
 *.db
 *.db-*
 *.sqlite
+*.sqlite-*
 *.sqlite3
+*.sqlite3-*
 
 # .NET / Visual Studio
 [Bb]in/
@@ -16,6 +20,10 @@ venv/
 .vs/
 *.user
 *.suo
+
+# Linux API executable source
+!/api/package/usr/bin/
+!/api/package/usr/bin/cf-api-key
 
 # Credentials and secrets
 .env
@@ -28,7 +36,9 @@ venv/
 secrets/
 credentials/
 keys/
+credentials
 credentials.json
+keys.json
 secrets.json
 *token*.json
 
@@ -38,24 +48,17 @@ logs/
 backups/
 *.log
 
-# Build artifacts
+# Build and release artifacts
 *.deb
+*.deb.sha256
 *.zip
 *.tar.gz
 packages/
 dist/
 build/
+SHA256SUMS
+/collector/staging.*
 
 # Operating system
 Thumbs.db
-.DS_Store# Allow API key management utility (source code)
-!/api/package/usr/bin/cf-api-key
-# Allow Linux package executable directory
-!/api/package/usr/bin/
-!/api/package/usr/bin/cf-api-key
-# Generated Linux build artifacts
-/collector/packages/
-/collector/staging.*
-*.deb
-*.deb.sha256
-SHA256SUMS
+.DS_Store
