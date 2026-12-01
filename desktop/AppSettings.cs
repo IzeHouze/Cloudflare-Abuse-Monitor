@@ -6,6 +6,8 @@ internal sealed class AppSettings
     static readonly string FilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CloudflareAbuseMonitor", "settings.json");
     public string ApiUrl { get; set; } = "";
     public string EncryptedApiKey { get; set; } = "";
+    public string ClientCertificateThumbprint { get; set; } = "";
+    public string ClientCertificateOrigin { get; set; } = "";
     public int Width { get; set; } = 1250;
     public int Height { get; set; } = 850;
     public bool Maximized { get; set; }

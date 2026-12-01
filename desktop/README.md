@@ -1,45 +1,143 @@
-# Cloudflare Abuse Monitor Desktop v0.5.0
-Windows / .NET 10 SDK. Open this folder in VS Code; run `dotnet restore`, `dotnet build`, `dotnet run` or F5. Extract to a separate directory to preserve earlier versions.
-Existing settings at %LOCALAPPDATA%\CloudflareAbuseMonitor\settings.json are reused, including the DPAPI CurrentUser encrypted API key. Settings are saved on normal exit; failed loads disable automatic overwrite until explicitly saved. Window size and maximized state are saved too.
-Six tabs retain independent grids and JSON responses. Click a row to populate its identifier; right-click to copy a cell. JSON is collapsed by default. Use Settings & Diagnostics to test connectivity. Writes require confirmation. API routes and payload conventions are unchanged from v0.1. No automatic report delivery. Dashboard currently shows tables rather than charts; filtering and automatic job polling are not implemented. Build and live API tests have not been performed in the generation environment.
+# Cloudflare Abuse Monitor Desktop
 
-## v0.3
-Abuse Reports includes a read-only recipient field, Copy email and Find recipient. Recipient discovery uses recognized contact fields in report detail JSON; no email is sent. The deployed response schema has not been verified. No external NuGet dependencies.
+A Windows desktop application for monitoring security events, investigating suspicious activity, evaluating threat scores and managing abuse reports through the Cloudflare Abuse Monitor REST API.
 
-## v0.3.1
-Recipient lookup prioritizes Recipient, EvidenceJSON.Provider.AbuseEmail, EvidenceJSON.Registry.AbuseContacts[].Emails, then abuse-role RDAP vCard emails. Serialized JSON fields are decoded individually. Contact source, verification status and reporting method are displayed; no automatic email or change to backend policy. Build not tested: .NET SDK unavailable in generation environment.
+## Current Release
 
-## v0.3.2
-Tabs follow operational order: Dashboard, Threat Scores, Evaluation, Report Candidates, Abuse Reports, Settings & Diagnostics. POST JSON is labeled Advanced Parameters. Right-click a threat-score row and choose View candidate to open the existing candidate detail endpoint for its IP; an IP that is not a candidate may return an API error. No new endpoints, report filtering, or backend changes. Build and live API tests remain unverified.
+| Component | Version |
+| --- | --- |
+| Desktop | 0.6.0 |
+| REST API | 0.3.0 |
+| Core | 0.1.4 |
 
-## v0.4.0
+## System Requirements
 
-Requires API 0.2.0 and core 0.1.3 for new features. Existing routes remain unchanged.
-- Dashboard: detailed health and versions.
-- IP Investigation: score, candidate and detailed evaluation lookup; context navigation from IP-bearing grids.
-- Evaluation: all-IP and individual-IP explanations. The server remains authoritative.
-- Collections: limit/offset and coverage diagnostics.
-- Exclusions: list, add CIDR with reason and optional UTC expiry, remove CIDR; mutations require confirmation and a write-scoped key. Legacy exclusions are read-only.
-- Settings: core configuration and versions.
-- Nested diagnostics are displayed as formatted JSON alongside the existing grid; no assumed response schema.
+- Windows 11 (64-bit).
+- Network connectivity to a configured Cloudflare Abuse Monitor REST API.
+- A valid API key.
+- A valid client certificate when required by the endpoint.
 
-Build on Windows with `dotnet build` and `dotnet run`. Existing DPAPI settings and Sentinel icon are preserved. No server installation changes are included. Persistent reconnaissance, raw event investigation and new manual report generation are not implemented in this release. Compilation and live API testing must be performed on Windows.
+The published executable is self-contained and includes the .NET 10 runtime. No separate runtime installation is required. The .NET 10 SDK is required only for building from source.
 
-## v0.4.2
-Desktop-only presentation update: report text viewer and copying, explicit report status selection tied to loaded report, collection paging controls, friendly grid headings and bounded widths, optional local timestamp display (session only), exclusion labels and Never display, per-tab status messages, and threshold field summaries for individual evaluation responses. Raw JSON remains available. Coverage summary remains in raw JSON; no inferred coverage metrics or new API routes. Build and live tests are required on Windows.
+## Installation
 
-## v0.4.2 corrective release
-Restores button insertion into the shared toolbar in MainWindow.Add(). All other v0.4.1 functionality retained. Windows compilation and runtime testing pending.
+1. Download the Windows x64 distribution from the GitHub Releases page.
+2. Optionally verify the SHA-256 checksum of the archive.
+3. Extract the archive to a directory of your choice.
+4. Launch `CloudflareAbuseDesktop.exe`.
+5. Open **Settings & Diagnostics** to configure the API connection.
 
-## v0.5.0
+No installer is required. Existing settings are retained when upgrading. Extract releases into separate directories to preserve earlier versions.
 
-Requires API 0.3.0 / Core 0.1.4 for extended windows. Existing settings and Sentinel icon retained. Fresh URL is blank with generic placeholder.
+## API Configuration
 
-- Threat Scores and individual scores use explicit 24h, 7d, 30d, all-history or custom hours (1–8760); minimum score applies to list only.
-- Investigation and evaluation explain results show window, IP, metric, value, threshold and remaining, including behavior and reporting eligibility. All evaluation windows means three independent windows, not all history. Unsupported window/operation combinations are rejected locally; choose a supported window explicitly. Configured evaluation follows server configuration.
-- Report and collection paging supports up to 200 rows. Report generation and refresh send no body; generation job ID retained for manual status checks. No automatic submission.
-- API configuration remains read-only. Raw JSON remains available.
+Enter the API base URL and API key in **Settings & Diagnostics**. Select a client certificate if required, choose **Test connection**, then **Save settings**.
 
-Validation: source-level review against supplied broker and evaluator; no .NET SDK or Windows runtime available in build environment. Compile and smoke test on Windows before replacing v0.4.2. Suggested checks: score list/detail for historical IP, all evaluation windows, empty windows, IPv6, custom hours, read-only key rejection of write operations, report paging and job status, settings persistence. No Core/API changes.
+| Key type | Permissions |
+| --- | --- |
+| Read | Read-only monitoring and investigation |
+| Write | Read and write operations |
 
-Final release cleanup: Reporting policy button retrieves live configuration without replacing the report grid. Generation confirms the configured primary window and long-term candidate setting; failed policy retrieval prevents generation. Manual evaluation is labeled analysis only. Status messages identify requested windows. The development baseline passed all 11 user acceptance checks; these final changes require Windows compilation and smoke testing.
+Write operations require confirmation. HTTPS is recommended for all API connections.
+
+## Client Certificate Authentication (mTLS)
+
+Desktop v0.6.0 adds optional client certificate authentication for HTTPS endpoints protected by mutual TLS. This supplements, rather than replaces, API key authentication.
+
+1. Import the client certificate and its private key (PFX or P12) into the Windows certificate store under **Current User > Personal**.
+2. Open **Settings & Diagnostics** and enter the HTTPS API URL and API key.
+3. Choose **Select client certificate** and select the appropriate certificate.
+4. Choose **Test connection**, then **Save settings**.
+5. Use **Clear client certificate** to remove the selection.
+
+The application presents the selected certificate only to the HTTPS host and port configured when it was selected. After renewing the certificate or changing the API host or port, select the certificate again. The API key remains required.
+
+## Application Overview
+
+### Dashboard
+
+Displays system health, component versions and collection activity.
+
+### Threat Scores
+
+Supports 24-hour, 7-day, 30-day, all-history and custom observation windows (1 to 8760 hours). Minimum score filtering applies to the list only. Individual IPv4 and IPv6 investigations use the selected observation window.
+
+### Evaluation
+
+Displays detailed evaluation results, behavioral metrics, threshold comparisons and reporting eligibility. All evaluation windows means three independent windows (24 hours, 7 days and 30 days), not unlimited history. Manual evaluation is for analysis only and does not change the configured reporting policy.
+
+### Report Candidates
+
+Displays candidate IP addresses identified by the server. The server remains authoritative for candidate eligibility.
+
+### Abuse Reports
+
+Supports report generation, review, status management, abuse contact discovery and report text copying. Report generation follows the configured server policy, not the most recent manual evaluation. The **Reporting policy** button retrieves the live configuration. Generation requires confirmation and is prevented if policy retrieval fails. Job status can be checked manually. Reports are not automatically sent or submitted.
+
+### Settings & Diagnostics
+
+Provides connection settings, certificate selection, connectivity testing, collection history and coverage diagnostics, read-only server configuration and CIDR exclusion management. Exclusion modifications require a write-scoped API key and confirmation. Raw JSON responses remain available.
+
+## Application Settings
+
+Settings are stored in:
+
+`%LOCALAPPDATA%\CloudflareAbuseMonitor\settings.json`
+
+The API key is encrypted using Windows DPAPI with CurrentUser scope. Settings are saved on normal exit. Failed settings loads disable automatic overwrite until settings are explicitly saved. Window size and maximized state are retained.
+
+## Building from Source
+
+Requires Windows x64 and the .NET 10 SDK. From the desktop source directory:
+
+```powershell
+dotnet restore
+dotnet build -c Release
+dotnet run
+```
+
+## Publishing
+
+Create a self-contained Windows x64 executable:
+
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+```
+
+Use the publish output directory reported by the .NET CLI. The executable includes the required .NET runtime and native runtime libraries.
+
+## Troubleshooting
+
+### Connection Failure
+
+- Verify the API URL, network connectivity and API service availability.
+- Verify the API key and its permissions.
+- Confirm that the server HTTPS certificate is trusted.
+
+### Client Certificate Failure
+
+- Verify that the certificate is installed in Current User > Personal.
+- Confirm that the associated private key is available.
+- Check the certificate expiration date and endpoint trust configuration.
+- Reselect the certificate after changing the API host or port.
+
+### Write Operation Rejected
+
+Confirm that the configured API key has write permissions.
+
+## Security Considerations
+
+- Use HTTPS and enable mutual TLS where appropriate.
+- Use read-only API keys when write access is unnecessary.
+- Protect client certificates and associated private keys.
+- Never commit API keys, client certificates, private keys or other credentials to the repository.
+- Keep application and server components updated.
+- Review abuse reports before external submission.
+
+## Release History
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.
+
+## Project Repository
+
+https://github.com/IzeHouze/Cloudflare-Abuse-Monitor

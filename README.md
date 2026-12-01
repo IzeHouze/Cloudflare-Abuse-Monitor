@@ -10,7 +10,7 @@ The platform collects, classifies and evaluates Cloudflare security events, iden
 |---|---|---|---|
 | Core | 0.1.4 | Debian / Python 3 | [collector](collector/) |
 | REST API | 0.3.0 | Debian / Python 3 | [api](api/) |
-| Desktop | 0.5.0 | Windows / C# | [desktop](desktop/) |
+| Desktop | 0.6.0 | Windows / C# | [desktop](desktop/) |
 
 ## Architecture
 

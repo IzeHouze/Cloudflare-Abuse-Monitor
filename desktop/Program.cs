@@ -16,11 +16,7 @@ internal static class Program
 
 sealed partial class MainWindow : Form
 {
-    readonly HttpClient http = new(
-        new HttpClientHandler { AllowAutoRedirect = false })
-    {
-        Timeout = TimeSpan.FromSeconds(45)
-    };
+    readonly HttpClient http = CreateApiClient();
 
     readonly TextBox url = new()
     {
@@ -132,7 +128,8 @@ sealed partial class MainWindow : Form
 
     public MainWindow()
     {
-        Text = "Cloudflare Abuse Monitor • v0.5.0";
+        Text = "Cloudflare Abuse Monitor • v"
+            + typeof(Program).Assembly.GetName().Version!.ToString(3);
         Width = 1250;
         Height = 850;
         MinimumSize = new Size(850, 600);
@@ -372,8 +369,11 @@ sealed partial class MainWindow : Form
                     Text = "API key",
                     AutoSize = true
                 },
-                key
+                key,
+                clientCertificateStatus
             });
+        Add(config, "Select client certificate", SelectClientCertificate);
+        Add(config, "Clear client certificate", ClearClientCertificate);
         Add(
             config,
             "Test connection",
@@ -454,6 +454,7 @@ sealed partial class MainWindow : Form
                 url.Text = settings.ApiUrl;
             }
 
+            UpdateClientCertificateStatus();
             key.Text = settings.GetApiKey();
             Width = Math.Max(
                 MinimumSize.Width,
@@ -479,6 +480,7 @@ sealed partial class MainWindow : Form
                 + ex.Message;
         }
 
+        FormClosed += (_, _) => http.Dispose();
         FormClosing += (_, e) =>
         {
             if (busy)
@@ -735,19 +737,7 @@ sealed partial class MainWindow : Form
         string? json = null,
         Action<JsonElement>? inspect = null)
     {
-        if (!Uri.TryCreate(
-                url.Text.Trim().TrimEnd('/') + "/",
-                UriKind.Absolute,
-                out var root)
-            || (root.Scheme != "https"
-                && !(root.Scheme == "http" && root.IsLoopback))
-            || root.UserInfo.Length != 0
-            || root.Query.Length != 0
-            || root.Fragment.Length != 0)
-        {
-            throw new InvalidOperationException(
-                "Use an HTTPS API URL, or HTTP on loopback only.");
-        }
+        var root = GetApiRoot();
 
         if (string.IsNullOrWhiteSpace(key.Text))
         {
@@ -781,7 +771,9 @@ sealed partial class MainWindow : Form
                     "application/json");
             }
 
-            using var response = await http.SendAsync(request);
+            using var certificate = LoadClientCertificate(request.RequestUri!);
+            using var certificateClient = certificate == null ? null : CreateApiClient(certificate);
+            using var response = await (certificateClient ?? http).SendAsync(request);
             var raw = await response.Content.ReadAsStringAsync();
 
             connectionStatus.Text = response.IsSuccessStatusCode
