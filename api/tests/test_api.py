@@ -1,7 +1,6 @@
 import sys, tempfile, shutil, sqlite3, pathlib, unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
-from contextlib import closing
 core=pathlib.Path(sys.argv.pop(1)).resolve()
 sys.path[:0]=[str(core),str(pathlib.Path(__file__).resolve().parents[1]/'package/opt/cloudflare-events-api')]
 import broker, main, evaluator
@@ -10,7 +9,7 @@ class Tests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    p=pathlib.Path(d)
    for f in ('evaluation.json','classification.json','providers.json','schema.sql'): shutil.copy(core/f,p/f)
-   with closing(sqlite3.connect(p/'events.db')) as c, c:
+   with sqlite3.connect(p/'events.db') as c:
     c.executescript((p/'schema.sql').read_text()); c.execute('PRAGMA user_version=1')
    with patch.object(broker,'DB',str(p/'events.db')),patch.object(evaluator,'CONFIG_PATH',str(p/'evaluation.json')):
     call=lambda op,**args:broker.dispatch({'op':op,'args':args})

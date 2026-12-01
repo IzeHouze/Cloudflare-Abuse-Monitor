@@ -18,12 +18,32 @@ def integer(v, lo, hi):
 def ip(v):
     try: ipaddress.ip_address(v); return v
     except (ValueError,TypeError): raise Fault(400,'Invalid IP address')
-def evaluation(address=None, explain=False):
+def evaluation(address=None, explain=False, window=None):
     config = evaluator.load_config()
     with contextlib.closing(sqlite3.connect('file:'+DB+'?mode=ro', uri=True, timeout=10)) as conn:
         conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA query_only=ON')
-        return evaluator.run(config, conn, evaluator.utc_now(), ip=address, explain=explain)
+        return evaluator.run(config, conn, evaluator.utc_now(), ip=address, explain=explain, window=window)
+
+
+WINDOW_HOURS = {'24h': 24, '7d': 168, '30d': 720, 'all': None}
+
+
+def selected_window(args, allow_all=False):
+    window = args.get('window')
+    if window is not None and (not isinstance(window, str) or window not in WINDOW_HOURS or (window == 'all' and not allow_all)):
+        raise Fault(400, 'Invalid observation window')
+    return window
+
+
+def score_hours(args, default=None):
+    window = selected_window(args, allow_all=True)
+    hours = args.get('hours')
+    if window is not None:
+        if hours is not None:
+            raise Fault(400, 'Specify hours or window, not both')
+        return WINDOW_HOURS[window]
+    return integer(hours, 1, 8760) if hours is not None else default
 
 
 def exclusions(action, args):
@@ -79,18 +99,21 @@ def dispatch(d):
     op=d.get('op'); a=d.get('args',{})
     if op=='health': query('SELECT 1'); return {'status':'ok'}
     if op=='scores':
-        hours=a.get('hours'); hours=integer(hours,1,8760) if hours is not None else None
+        hours=score_hours(a)
         h,r=scores.get_scores(hours); return [dict(zip(h,x)) for x in r if x[4]>=integer(a.get('min_score',0),0,2147483647)]
     if op=='score':
-        address=ip(a.get('ip')); hours=integer(a.get('hours',24),1,8760)
-        rows=query("WITH r AS (SELECT RayID,MAX(ThreatScore) Score FROM SecurityEvents WHERE ClientIP=? AND ClassifiedDateTime IS NOT NULL AND EventDateTime>=strftime('%Y-%m-%dT%H:%M:%SZ','now',?) GROUP BY RayID) SELECT ? ClientIP,COUNT(*) Requests,SUM(CASE WHEN Score>0 THEN 1 ELSE 0 END) Suspicious,MAX(Score) MaxScore,SUM(Score) TotalScore FROM r",(address,f'-{hours} hours',address)); return rows[0]
-    if op=='candidates': return evaluation()
+        address = ip(a.get('ip'))
+        hours = score_hours(a, 24)
+        cutoff = " AND EventDateTime>=strftime('%Y-%m-%dT%H:%M:%SZ','now',?)" if hours is not None else ''
+        params = (address, f'-{hours} hours', address) if hours is not None else (address, address)
+        return query("WITH r AS (SELECT RayID,MAX(ThreatScore) Score FROM SecurityEvents WHERE ClientIP=? AND ClassifiedDateTime IS NOT NULL" + cutoff + " GROUP BY RayID) SELECT ? ClientIP,COUNT(*) Requests,SUM(CASE WHEN Score>0 THEN 1 ELSE 0 END) Suspicious,MAX(Score) MaxScore,SUM(Score) TotalScore FROM r", params)[0]
+    if op=='candidates': return evaluation(window=selected_window(a))
     if op=='candidate':
-        result = evaluation(ip(a.get('ip')), True)
+        result = evaluation(ip(a.get('ip')), True, selected_window(a))
         eligible = [r for r in result['Results'] if not r['Exclusions']]
         if not eligible: raise Fault(404, 'No eligible suspicious requests')
         return eligible[0]
-    if op=='evaluation_detail': return evaluation(ip(a['ip']) if a.get('ip') else None, True)
+    if op=='evaluation_detail': return evaluation(ip(a['ip']) if a.get('ip') else None, True, selected_window(a, allow_all=True))
     if op=='health_detail':
         import health
         return health.inspect(Path(DB).parent)

@@ -1,0 +1,91 @@
+{
+    "rules": [
+        {
+            "category": "CredentialDiscovery",
+            "severity": "Critical",
+            "score": 10,
+            "patterns": [
+                "service-account",
+                "firebase-adminsdk",
+                "gcp-credentials",
+                "application_default_credentials",
+                "credentials\\.json",
+                "id_rsa",
+                "id_ed25519",
+                "\\.aws/credentials",
+                "gcp-key\\.json$",
+                "/keyfile\\.json$"
+            ]
+        },
+        {
+            "category": "ConfigurationDiscovery",
+            "severity": "High",
+            "score": 8,
+            "patterns": [
+                "/\\.env(?:[./_0-9-]|$)",
+                "/\\.git(?:/|$)",
+                "wp-config\\.php",
+                "web\\.config",
+                "appsettings.*\\.json",
+                "config\\.php",
+                "settings\\.php",
+                "database\\.yml"
+            ]
+        },
+        {
+            "category": "VulnerabilityReconnaissance",
+            "severity": "High",
+            "score": 6,
+            "patterns": [
+                "phpinfo\\.php",
+                "debug\\.php",
+                "server-status",
+                "server-info",
+                "/actuator/",
+                "/vendor/phpunit/",
+                "/cgi-bin/",
+                "/test\\.php$"
+            ]
+        },
+        {
+            "category": "WordPressReconnaissance",
+            "severity": "Medium",
+            "score": 4,
+            "patterns": [
+                "/wp-admin(?:/|$)",
+                "/wp-login\\.php",
+                "/wp-content/",
+                "/wp-includes/",
+                "/xmlrpc\\.php",
+                "/wp-json(?:/|$)"
+            ]
+        },
+        {
+            "category": "AdministrativeDiscovery",
+            "severity": "Medium",
+            "score": 3,
+            "patterns": [
+                "/admin(?:/|$)",
+                "/administrator(?:/|$)",
+                "/phpmyadmin(?:/|$)",
+                "/manager/html",
+                "/adminer\\.php"
+            ]
+        },
+        {
+            "category": "GenericRequest",
+            "severity": "Informational",
+            "score": 0,
+            "patterns": [
+                "^/$",
+                "^/favicon\\.ico$",
+                "^/robots\\.txt$"
+            ]
+        }
+    ],
+    "default": {
+        "category": "Unclassified",
+        "severity": "Informational",
+        "score": 0
+    }
+}

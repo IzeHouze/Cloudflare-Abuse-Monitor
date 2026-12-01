@@ -1,0 +1,47 @@
+{
+    "providers": [
+        {
+            "name": "Google Cloud",
+            "asns": [
+                396982,
+                15169
+            ],
+            "rdap_network_patterns": [
+                "^GOOGL-"
+            ],
+            "reporting_method": "WebForm",
+            "reporting_url": "https://support.google.com/code/contact/cloud_platform_report",
+            "abuse_email": "google-cloud-compliance@google.com",
+            "allow_automatic_email": false,
+            "last_verified": "2026-11-26",
+            "notes": "Official abuse reporting form preferred. RDAP email currently marked unvalidated.",
+	    "submission_requirements": {
+ 	    "complaint_max_chars": 1000,
+	    "attachments_supported": true,
+	    "attachment_format": "txt",
+	    "captcha_observed": false,
+	    "confirmation_reference_provided": false,
+	    "last_tested": "2026-11-26"	
+	    }
+        },
+        {
+            "name": "DigitalOcean",
+            "asns": [
+                14061
+            ],
+            "rdap_network_patterns": [
+                "^DIGITALOCEAN"
+            ],
+            "reporting_method": "WebForm",
+            "reporting_url": "https://www.digitalocean.com/company/contact/abuse",
+            "abuse_email": null,
+            "allow_automatic_email": false,
+            "last_verified": "2026-11-26",
+            "notes": "Official SOC reporting form preferred. Observed RDAP email contacts marked invalid."
+        }
+    ],
+    "default": {
+        "reporting_method": "ManualReview",
+        "allow_automatic_email": false
+    }
+}
