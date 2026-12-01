@@ -24,7 +24,7 @@ sealed partial class MainWindow : Form
 
     readonly TextBox url = new()
     {
-        Text = "https://raspberrypi/api/v1/",
+        PlaceholderText = "https://server.example/api/v1/",
         Width = 420
     };
 
@@ -79,6 +79,11 @@ sealed partial class MainWindow : Form
     {
         public SplitContainer? Split;
         public string LastMessage = "Ready";
+        public ComboBox? Window;
+        public NumericUpDown? Hours;
+        public NumericUpDown? MinimumScore;
+        public string? LoadedWindow;
+        public decimal LoadedHours;
 
         public FlowLayoutPanel Actions = new()
         {
@@ -127,7 +132,7 @@ sealed partial class MainWindow : Form
 
     public MainWindow()
     {
-        Text = "Cloudflare Abuse Monitor • v0.4.2";
+        Text = "Cloudflare Abuse Monitor • v0.5.0";
         Width = 1250;
         Height = 850;
         MinimumSize = new Size(850, 600);
@@ -178,33 +183,27 @@ sealed partial class MainWindow : Form
         Add(dash, "Versions", () => Request("GET", "versions"));
 
         var scores = CreateView("Threat Scores", true);
-        Add(scores, "Refresh scores", () => Request("GET", "scores"));
+        ConfigureWindows(scores, true, true);
+        Add(scores, "Refresh scores", () => Request("GET", WindowRoute(scores, "scores", true)));
         Add(scores, "IP details", () => Detail(scores, "scores"));
 
         var investigation = CreateView("IP Investigation", true);
+        ConfigureWindows(investigation, true, true);
         ConfigureInvestigation(investigation);
 
         var jobs = CreateView("Evaluation", true);
-        jobs.Actions.Controls.Add(
-            new Label
-            {
-                Text = "Advanced Parameters:",
-                AutoSize = true
-            });
-        jobs.Actions.Controls.Add(jobs.Body);
-        Add(jobs, "Explain all IPs", () => Request("GET", "evaluation/detail"));
+        ConfigureWindows(jobs, false, true);
+        Add(jobs, "Explain all IPs", () => Request("GET", WindowRoute(jobs, "evaluation/detail")));
         Add(jobs, "Explain selected IP", () => ExplainIp(jobs));
-        Add(
-            jobs,
-            "Run evaluation",
-            () => Write("POST", "evaluation/run", jobs.Body.Text));
+        Add(jobs, "Run evaluation (analysis only)", () => ConfirmRequest("POST", WindowRoute(jobs, "evaluation/run")));
         Add(jobs, "Job status", () => Detail(jobs, "jobs"));
 
         var candidates = CreateView("Report Candidates", true);
+        ConfigureWindows(candidates, false, false);
         Add(
             candidates,
             "Refresh candidates",
-            () => Request("GET", "candidates"));
+            () => Request("GET", WindowRoute(candidates, "candidates")));
         Add(
             candidates,
             "Candidate details",
@@ -212,7 +211,7 @@ sealed partial class MainWindow : Form
 
         var reports = CreateView("Abuse Reports", true);
         reportView = reports;
-        Add(reports, "Refresh list", () => Request("GET", "reports"));
+        ConfigureReportPages(reports);
         Add(
             reports,
             "Report detail",
@@ -222,26 +221,11 @@ sealed partial class MainWindow : Form
             "Report content",
             () => Detail(reports, "reports", "/content"));
 
-        reports.Actions.Controls.Add(
-            new Label
-            {
-                Text = "Advanced Parameters:",
-                AutoSize = true
-            });
-        reports.Actions.Controls.Add(reports.Body);
-        Add(
-            reports,
-            "Generate reports",
-            () => Write("POST", "reports/generate", reports.Body.Text));
-        Add(
-            reports,
-            "Refresh report",
-            () => WithId(
-                reports,
-                id => Write(
-                    "POST",
-                    "reports/" + id + "/refresh",
-                    reports.Body.Text)));
+        Add(reports, "Reporting policy", () => ShowReportingPolicy(false));
+        Add(reports, "Generate Reports (Configured Policy)", () => ShowReportingPolicy(true));
+        Add(reports, "Refresh report", () => WithId(reports,
+            id => ConfirmRequest("POST", "reports/" + id + "/refresh")));
+        Add(reports, "Check generation job", () => CheckGenerationJob());
 
         var status = reportStatus = new ComboBox
         {
@@ -444,6 +428,7 @@ sealed partial class MainWindow : Form
 
                 try
                 {
+                    CarryWindow(scores, candidates);
                     await Detail(candidates, "candidates");
                 }
                 catch (Exception ex)
@@ -725,7 +710,9 @@ sealed partial class MainWindow : Form
         string suffix = "")
         => WithId(
             v,
-            id => Request("GET", route + "/" + id + suffix));
+            id => Request("GET", route is "scores" or "candidates"
+                ? WindowRoute(v, route + "/" + id)
+                : route + "/" + id + suffix));
 
     async Task Write(string method, string route, string json)
     {
@@ -745,7 +732,8 @@ sealed partial class MainWindow : Form
     async Task Request(
         string method,
         string route,
-        string? json = null)
+        string? json = null,
+        Action<JsonElement>? inspect = null)
     {
         if (!Uri.TryCreate(
                 url.Text.Trim().TrimEnd('/') + "/",
@@ -802,6 +790,15 @@ sealed partial class MainWindow : Form
             message.Text =
                 $"HTTP {(int)response.StatusCode} "
                 + $"{response.ReasonPhrase} — {route}";
+            if (inspect != null)
+            {
+                if (!response.IsSuccessStatusCode)
+                    throw new InvalidOperationException("Unable to retrieve reporting policy: HTTP " + (int)response.StatusCode);
+                using var policyDocument = JsonDocument.Parse(raw);
+                inspect(policyDocument.RootElement);
+                return;
+            }
+            message.Text += OperationWindowLabel(route);
             grid.Rows.Clear();
             grid.Columns.Clear();
             output.Text = raw;
@@ -816,6 +813,12 @@ sealed partial class MainWindow : Form
                 if (response.IsSuccessStatusCode)
                 {
                     PresentResponse(route, doc.RootElement);
+                    PresentExtended(route, doc.RootElement);
+                    if (route.StartsWith("scores", StringComparison.Ordinal) || route.StartsWith("candidates", StringComparison.Ordinal) || route.StartsWith("evaluation/", StringComparison.Ordinal))
+                    {
+                        active.LoadedWindow = active.Window?.Text;
+                        active.LoadedHours = active.Hours?.Value ?? 0;
+                    }
                 }
 
                 if (route.StartsWith("evaluation/detail", StringComparison.Ordinal)

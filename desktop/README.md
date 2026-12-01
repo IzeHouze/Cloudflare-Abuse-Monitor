@@ -1,4 +1,4 @@
-# Cloudflare Abuse Monitor Desktop v0.4.2
+# Cloudflare Abuse Monitor Desktop v0.5.0
 Windows / .NET 10 SDK. Open this folder in VS Code; run `dotnet restore`, `dotnet build`, `dotnet run` or F5. Extract to a separate directory to preserve earlier versions.
 Existing settings at %LOCALAPPDATA%\CloudflareAbuseMonitor\settings.json are reused, including the DPAPI CurrentUser encrypted API key. Settings are saved on normal exit; failed loads disable automatic overwrite until explicitly saved. Window size and maximized state are saved too.
 Six tabs retain independent grids and JSON responses. Click a row to populate its identifier; right-click to copy a cell. JSON is collapsed by default. Use Settings & Diagnostics to test connectivity. Writes require confirmation. API routes and payload conventions are unchanged from v0.1. No automatic report delivery. Dashboard currently shows tables rather than charts; filtering and automatic job polling are not implemented. Build and live API tests have not been performed in the generation environment.
@@ -30,3 +30,16 @@ Desktop-only presentation update: report text viewer and copying, explicit repor
 
 ## v0.4.2 corrective release
 Restores button insertion into the shared toolbar in MainWindow.Add(). All other v0.4.1 functionality retained. Windows compilation and runtime testing pending.
+
+## v0.5.0
+
+Requires API 0.3.0 / Core 0.1.4 for extended windows. Existing settings and Sentinel icon retained. Fresh URL is blank with generic placeholder.
+
+- Threat Scores and individual scores use explicit 24h, 7d, 30d, all-history or custom hours (1–8760); minimum score applies to list only.
+- Investigation and evaluation explain results show window, IP, metric, value, threshold and remaining, including behavior and reporting eligibility. All evaluation windows means three independent windows, not all history. Unsupported window/operation combinations are rejected locally; choose a supported window explicitly. Configured evaluation follows server configuration.
+- Report and collection paging supports up to 200 rows. Report generation and refresh send no body; generation job ID retained for manual status checks. No automatic submission.
+- API configuration remains read-only. Raw JSON remains available.
+
+Validation: source-level review against supplied broker and evaluator; no .NET SDK or Windows runtime available in build environment. Compile and smoke test on Windows before replacing v0.4.2. Suggested checks: score list/detail for historical IP, all evaluation windows, empty windows, IPv6, custom hours, read-only key rejection of write operations, report paging and job status, settings persistence. No Core/API changes.
+
+Final release cleanup: Reporting policy button retrieves live configuration without replacing the report grid. Generation confirms the configured primary window and long-term candidate setting; failed policy retrieval prevents generation. Manual evaluation is labeled analysis only. Status messages identify requested windows. The development baseline passed all 11 user acceptance checks; these final changes require Windows compilation and smoke testing.

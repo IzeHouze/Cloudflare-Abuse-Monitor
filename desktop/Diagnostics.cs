@@ -7,9 +7,9 @@ sealed partial class MainWindow
     void ConfigureInvestigation(View view)
     {
         view.Id.PlaceholderText = "IPv4 or IPv6 address";
-        Add(view, "Threat details", () => WithIp(view, ip => Request("GET", "scores/" + ip)));
+        Add(view, "Threat details", () => WithIp(view, ip => Request("GET", WindowRoute(view, "scores/" + ip))));
         Add(view, "Explain evaluation", () => ExplainIp(view));
-        Add(view, "Candidate details", () => WithIp(view, ip => Request("GET", "candidates/" + ip)));
+        Add(view, "Candidate details", () => WithIp(view, ip => Request("GET", WindowRoute(view, "candidates/" + ip))));
     }
 
     Task WithIp(View view, Func<string, Task> action)
@@ -24,7 +24,7 @@ sealed partial class MainWindow
 
     Task ExplainIp(View view)
     {
-        return WithIp(view, ip => Request("GET", "evaluation/detail?ip=" + ip));
+        return WithIp(view, ip => Request("GET", WindowRoute(view, "evaluation/detail?ip=" + ip)));
     }
 
     void AddInvestigationMenu(View source, View destination)
@@ -54,7 +54,11 @@ sealed partial class MainWindow
 
             try
             {
-                await ExplainIp(destination);
+                CarryWindow(source, destination);
+                if (destination.Window?.Text == "Custom hours")
+                    await WithIp(destination, value => Request("GET", WindowRoute(destination, "scores/" + value)));
+                else
+                    await ExplainIp(destination);
             }
             catch (Exception ex)
             {
@@ -65,7 +69,7 @@ sealed partial class MainWindow
 
     void ConfigureCollections(View view)
     {
-        var limit = new NumericUpDown { Minimum = 1, Maximum = 100, Value = 25, Width = 65 };
+        var limit = new NumericUpDown { Minimum = 1, Maximum = 200, Value = 25, Width = 65 };
         var offset = new NumericUpDown { Minimum = 0, Maximum = 1000000, Width = 90 };
         view.Actions.Controls.Add(new Label { Text = "Limit", AutoSize = true });
         view.Actions.Controls.Add(limit);
