@@ -109,18 +109,21 @@ def main():
         help="Display scores for the previous 24 hours (UTC)."
     )
 
+    group.add_argument("--7d", dest="last7d", action="store_true")
+    group.add_argument("--30d", dest="last30d", action="store_true")
     args = parser.parse_args()
+    hours = 24 if args.last24h else 168 if args.last7d else 720 if args.last30d else None
 
     try:
         headers, rows = get_scores(
-            hours=24 if args.last24h else None
+            hours=hours
         )
 
         print()
         print("Cloudflare Abuse Monitor - Threat Scores")
 
-        if args.last24h:
-            print("Observation window: Last 24 hours (UTC)")
+        if hours:
+            print(f"Observation window: Last {hours} hours (UTC)")
         else:
             print("Observation window: Entire collection history")
 

@@ -5,6 +5,15 @@ All notable changes to Cloudflare Abuse Monitor will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## Version 0.1.4 — development preview
+
+- Added explicit 24h, 7d and 30d evaluation windows and behavioral metrics.
+- Added opt-in long-term candidate generation; existing default behavior preserved.
+- Added 7d and 30d score reporting.
+- Reformatted schema and classification configuration; schema version remains 1.
+- Added legacy schema and long-term evaluation regression tests.
+- Retained application Bash helpers pending live network parity validation.
+
 ## Version 0.1.3 — 2026-11-29
 
 - Optional CIDR exclusions with reasons and UTC expiry.

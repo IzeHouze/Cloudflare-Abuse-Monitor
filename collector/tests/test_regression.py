@@ -91,4 +91,27 @@ class Regression(unittest.TestCase):
             self.assertEqual(collector.collect(),1)
         self.assertEqual(self.conn.execute('SELECT Status FROM CollectionHistory').fetchone()[0],'Failed')
 
+    def test_legacy_schema(self):
+        with sqlite3.connect(":memory:") as old:
+            old.executescript((Path(__file__).parent/"schema-0.1.3.sql").read_text())
+            initdb.check_structure(old, (APP/"schema.sql").read_text())
+            old.execute("DROP INDEX UX_Reports_ActiveIP")
+            old.execute("CREATE UNIQUE INDEX UX_Reports_ActiveIP ON AbuseReports(ClientIP) WHERE ReportStatus IN ('Pending','Approved','Other')")
+            with self.assertRaises(RuntimeError):
+                initdb.check_structure(old, (APP/"schema.sql").read_text())
+    def test_long_term(self):
+        for day in (24,25,26):
+            self.stamp=f"2026-11-{day}T12:00:00Z"
+            self.event(ray=str(day),score=600)
+        result=evaluator.run(self.config,self.conn,self.now,explain=True,window="all")
+        self.assertEqual(result["Windows"]["24h"]["CandidatesIdentified"],0)
+        self.assertEqual(result["Windows"]["7d"]["CandidatesIdentified"],1)
+        self.assertEqual(result["Windows"]["30d"]["CandidatesIdentified"],0)
+        self.assertEqual(result["Windows"]["7d"]["Results"][0]["Behavior"]["ActiveDays"],3)
+        self.assertEqual(self.evaluate()["CandidatesIdentified"],0)
+        self.config["enable_long_term_candidates"]=True
+        self.assertEqual(self.evaluate()["CandidatesIdentified"],1)
+        self.config["excluded_ips"]=["192.0.2.1"]
+        self.assertEqual(self.evaluate()["CandidatesIdentified"],0)
+
 if __name__=='__main__': unittest.main(verbosity=2)

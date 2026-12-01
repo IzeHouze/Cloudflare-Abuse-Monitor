@@ -13,8 +13,8 @@
                 "id_rsa",
                 "id_ed25519",
                 "\\.aws/credentials",
-		"gcp-key\\.json$",
-		"/keyfile\\.json$"
+                "gcp-key\\.json$",
+                "/keyfile\\.json$"
             ]
         },
         {
@@ -23,7 +23,7 @@
             "score": 8,
             "patterns": [
                 "/\\.env(?:[./_0-9-]|$)",
-		"/\\.git(?:/|$)",
+                "/\\.git(?:/|$)",
                 "wp-config\\.php",
                 "web\\.config",
                 "appsettings.*\\.json",
@@ -44,7 +44,7 @@
                 "/actuator/",
                 "/vendor/phpunit/",
                 "/cgi-bin/",
-		"/test\\.php$"
+                "/test\\.php$"
             ]
         },
         {

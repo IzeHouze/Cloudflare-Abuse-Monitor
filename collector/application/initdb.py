@@ -2,6 +2,7 @@
 #!/usr/bin/env python3
 
 import os
+import re
 import sys
 import sqlite3
 from pathlib import Path
@@ -41,6 +42,13 @@ def get_columns(conn, table):
     ).fetchall()
 
 
+def sql_tokens(sql):
+    if sql is None:
+        return None
+    # Preserve quoted literals and identifiers exactly; ignore only whitespace.
+    return re.findall(r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|\[[^\]]*\]|`(?:``|[^`])*`|[A-Za-z_0-9]+|[^\s]", sql)
+
+
 def get_indexes(conn, table):
 
     indexes = {}
@@ -70,7 +78,7 @@ def get_indexes(conn, table):
             "partial": partial,
             "columns": columns,
             "definition": (
-                definition[0] if definition else None
+                sql_tokens(definition[0]) if definition else None
             )
         }
 

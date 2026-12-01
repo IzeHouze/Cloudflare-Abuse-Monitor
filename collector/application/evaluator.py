@@ -35,6 +35,7 @@ def get_requests(conn, cutoff, end=None):
                 ClientASN,
                 RayID,
                 EventDateTime,
+                UserAgent,
                 RequestHost,
                 RequestPath,
                 Classification,
@@ -178,6 +179,15 @@ def validate_config(config):
         expiry = entry.get("expires_at")
         if expiry is not None:
             parse_expiry(expiry)
+    if type(config.get("enable_long_term_candidates", False)) is not bool:
+        raise ValueError("Invalid enable_long_term_candidates")
+    overrides = config.get("long_term_thresholds", {})
+    if not isinstance(overrides, dict) or set(overrides) - {"7d", "30d"}:
+        raise ValueError("Invalid long_term_thresholds")
+    for window in overrides:
+        if not isinstance(overrides[window], dict):
+            raise ValueError("Invalid long-term window settings")
+        window_config(config, window)
     if config["reporting"] != {"require_manual_approval": True, "automatic_email_delivery": False}:
         raise ValueError("Only manual reporting is supported")
 
@@ -212,7 +222,7 @@ def explain_result(result, config):
             for metric, key in pairs.items()}
 
 
-def run(config, conn, now, ip=None, explain=False):
+def run_single(config, conn, now, ip=None, explain=False):
     from reporter import suppression_reason
     validate_config(config)
     cutoff = (now - timedelta(hours=config["evaluation_window_hours"])).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -225,11 +235,21 @@ def run(config, conn, now, ip=None, explain=False):
     candidates = []
     for address, events in grouped.items():
         result = evaluate_ip(address, events, config)
+        days = len({e["EventDateTime"][:10] for e in events})
+        minimum = config.get("minimum_active_days", 1)
+        if days < minimum:
+            result["Candidate"] = False
+            result["Reasons"] = []
+        if config.get("long_term_window"):
+            result["Reasons"] = [r for r in result["Reasons"] if r != "RapidReconnaissance"]
+            result["Candidate"] = bool(result["Reasons"])
         exclusions = exclusion_reasons(address, events, config, now)
         if not exclusions and result["Candidate"]:
             candidates.append(result.copy())
         if explain or ip:
             result["Thresholds"] = explain_result(result, config)
+            result["Behavior"] = behavior_metrics(events, now)
+            result["Thresholds"]["ActiveDays"] = {"Value": days, "Threshold": minimum, "Remaining": max(0, minimum-days)}
             result["Exclusions"] = exclusions
             result["ReportSuppression"] = suppression_reason(conn, result, config)
             result["ReportingEligible"] = result["Candidate"] and not exclusions and not result["ReportSuppression"]
@@ -244,16 +264,81 @@ def run(config, conn, now, ip=None, explain=False):
     return output
 
 
+LONG_DEFAULTS = {
+    "7d": {"cumulative_threat_score": 1500, "minimum_suspicious_requests": 300,
+           "minimum_distinct_sensitive_paths": 20, "minimum_active_days": 3},
+    "30d": {"cumulative_threat_score": 4000, "minimum_suspicious_requests": 800,
+            "minimum_distinct_sensitive_paths": 30, "minimum_active_days": 7},
+}
+
+
+def behavior_metrics(events, now):
+    times = [datetime.fromisoformat(e["EventDateTime"]) for e in events]
+    intervals = [(b-a).total_seconds() for a,b in zip(times,times[1:])]
+    agents = Counter(e["UserAgent"] for e in events if e["UserAgent"])
+    paths = Counter(e["RequestPath"] for e in events if e["Classification"] in
+                    ("CredentialDiscovery", "ConfigurationDiscovery"))
+    return {"ActiveDays": len({t.date() for t in times}),
+            "MinIntervalSeconds": min(intervals, default=None),
+            "MaxIntervalSeconds": max(intervals, default=None),
+            "MeanIntervalSeconds": sum(intervals)/len(intervals) if intervals else None,
+            "SecondsSinceLastRequest": (now-times[-1]).total_seconds(),
+            "DailyRequests": dict(Counter(t.date().isoformat() for t in times)),
+            "UserAgents": dict(agents),
+            "RepeatedSensitivePaths": {p:n for p,n in paths.items() if n>1}}
+
+
+def window_config(config, window):
+    if window == "24h":
+        return {**config, "evaluation_window_hours": 24}
+    settings = {**LONG_DEFAULTS[window], **config.get("long_term_thresholds", {}).get(window, {})}
+    for key, value in settings.items():
+        if key not in LONG_DEFAULTS[window] or type(value) is not int or value <= 0:
+            raise ValueError(f"Invalid {window} threshold: {key}")
+    minimum = settings.pop("minimum_active_days")
+    hours = 168 if window == "7d" else 720
+    if minimum > hours//24 + 1:
+        raise ValueError("Minimum active days exceeds observation window")
+    return {**config, "evaluation_window_hours": hours, "minimum_active_days": minimum, "long_term_window": True,
+            "thresholds": {**config["thresholds"], **settings}}
+
+
+def run(config, conn, now, ip=None, explain=False, window=None):
+    validate_config(config)
+    if window is None:
+        base = run_single(config, conn, now, ip, explain)
+        if not config.get("enable_long_term_candidates", False):
+            return base
+        selected = {r["ClientIP"]: r for r in base["Candidates"]}
+        for w in ("7d", "30d"):
+            extended = run_single(window_config(config, w), conn, now, ip, explain)
+            for candidate in extended["Candidates"]:
+                if candidate["ClientIP"] not in selected:
+                    candidate["Reasons"] = [w + ":" + r for r in candidate["Reasons"]]
+                    selected[candidate["ClientIP"]] = candidate
+            if explain or ip:
+                base.setdefault("LongTermWindows", {})[w] = extended
+        base["Candidates"] = sorted(selected.values(), key=lambda r: (-r["TotalScore"], r["ClientIP"]))
+        base["CandidatesIdentified"] = len(selected)
+        return base
+    if window != "all":
+        return run_single(window_config(config, window), conn, now, ip, explain)
+    windows = {w: run_single(window_config(config,w), conn, now, ip, True)
+               for w in ("24h", "7d", "30d")}
+    return {"EvaluationDateTime": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "Windows": windows}
+
+
 def main():
     parser = argparse.ArgumentParser(description="Evaluate suspicious requests (JSON output)")
     parser.add_argument("--ip", type=ipaddress.ip_address)
     parser.add_argument("--explain", action="store_true")
+    parser.add_argument("--window", choices=("24h", "7d", "30d", "all"))
     args = parser.parse_args()
     try:
         with sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=30) as conn:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA query_only = ON")
-            print(json.dumps(run(load_config(), conn, utc_now(), args.ip, args.explain), indent=4))
+            print(json.dumps(run(load_config(), conn, utc_now(), args.ip, args.explain, args.window), indent=4))
     except (ValueError, KeyError, TypeError, OSError, sqlite3.Error) as exc:
         print(f"Evaluation failed: {exc}", file=sys.stderr)
         return 1

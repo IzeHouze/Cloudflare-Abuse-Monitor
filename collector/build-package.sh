@@ -3,22 +3,17 @@ set -euo pipefail
 umask 022
 
 PACKAGE=cloudflare-abuse-monitor
-VERSION=${1:-0.1.3}
 ARCH=all
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-# Support both repository and legacy versioned build layouts.
-if [[ -n "${BUILD_ROOT:-}" ]]; then
-    SOURCE="$BUILD_ROOT/$VERSION"
-elif [[ -d "$SCRIPT_DIR/application" &&
-        -d "$SCRIPT_DIR/packaging" &&
-        -d "$SCRIPT_DIR/systemd" &&
-        -d "$SCRIPT_DIR/docs" ]]; then
-    BUILD_ROOT="$SCRIPT_DIR"
+BUILD_ROOT=${BUILD_ROOT:-/opt/cloudflare-abuse-monitor-build}
+
+if [[ -f "$SCRIPT_DIR/packaging/control" ]]; then
     SOURCE="$SCRIPT_DIR"
+    VERSION=${1:-$(awk '/^Version:/ {print $2}' "$SOURCE/packaging/control")}
 else
-    BUILD_ROOT=/opt/cloudflare-abuse-monitor-build
+    VERSION=${1:-0.1.4}
     SOURCE="$BUILD_ROOT/$VERSION"
 fi
 

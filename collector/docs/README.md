@@ -1,6 +1,6 @@
 # Cloudflare Abuse Monitor
 
-**Version 0.1.3 — development preview**
+**Version 0.1.4 — development preview**
 
 A lightweight Linux application for collecting Cloudflare security events, identifying suspicious request patterns, and preparing evidence-based abuse reports for manual submission to network providers.
 
@@ -33,9 +33,9 @@ Read `INSTALL.md` before installing, especially if an existing manual installati
 From the directory containing the release files:
 
 ```sh
-sha256sum -c cloudflare-abuse-monitor_0.1.3_all.deb.sha256
-sudo apt install --simulate ./cloudflare-abuse-monitor_0.1.3_all.deb
-sudo apt install ./cloudflare-abuse-monitor_0.1.3_all.deb
+sha256sum -c cloudflare-abuse-monitor_0.1.4_all.deb.sha256
+sudo apt install --simulate ./cloudflare-abuse-monitor_0.1.4_all.deb
+sudo apt install ./cloudflare-abuse-monitor_0.1.4_all.deb
 ```
 
 Configure the locally generated credentials file:
@@ -92,7 +92,7 @@ reports, perform registry lookups or modify the database.
 Historical scores do not necessarily indicate current
 eligibility for abuse reporting.
 
-## Operational intelligence (0.1.3)
+## Operational intelligence (0.1.3 and later)
 
 Run `sudo python3 /opt/cloudflare-events/health.py` or add `--json`.
 Exit codes: 0 healthy, 1 warning, 2 error. Health checks database integrity,
@@ -187,3 +187,8 @@ Once installed in the standard man-page directories, these will be available thr
 Development preview. Isolated regression tests and package construction validated; Pi package lifecycle, live systemd and live API tests pending.
 
 This is an independent project, not an official Cloudflare product. Cloudflare is a trademark of its respective owner. Project licensing terms have not yet been selected; no open-source license is asserted by this document.
+
+
+## Long-term evaluation (0.1.4)
+
+See the release guide for optional 7-day and 30-day evaluation. Existing default candidate behavior remains unchanged unless explicitly enabled.

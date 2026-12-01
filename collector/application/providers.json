@@ -16,7 +16,7 @@
             "last_verified": "2026-11-26",
             "notes": "Official abuse reporting form preferred. RDAP email currently marked unvalidated.",
         "submission_requirements": {
-         "complaint_max_chars": 1000,
+        "complaint_max_chars": 1000,
         "attachments_supported": true,
         "attachment_format": "txt",
         "captcha_observed": false,

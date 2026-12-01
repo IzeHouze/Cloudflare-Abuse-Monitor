@@ -1,6 +1,6 @@
 # Cloudflare Abuse Monitor — Installation Guide
 
-**Software version:** 0.1.3  
+**Software version:** 0.1.4  
 **Document revision:** 1.0 (draft)  
 **Platform:** Debian Linux, architecture independent
 
@@ -39,19 +39,19 @@ Dashboard labels may vary. The token and Zone ID are needed in step 5. Cloudflar
 
 Place these two release files in the same directory:
 
-- `cloudflare-abuse-monitor_0.1.3_all.deb`
-- `cloudflare-abuse-monitor_0.1.3_all.deb.sha256`
+- `cloudflare-abuse-monitor_0.1.4_all.deb`
+- `cloudflare-abuse-monitor_0.1.4_all.deb.sha256`
 
 From that directory, run:
 
 ```sh
-sha256sum -c cloudflare-abuse-monitor_0.1.3_all.deb.sha256
+sha256sum -c cloudflare-abuse-monitor_0.1.4_all.deb.sha256
 ```
 
 Expected result:
 
 ```text
-cloudflare-abuse-monitor_0.1.3_all.deb: OK
+cloudflare-abuse-monitor_0.1.4_all.deb: OK
 ```
 
 Stop if verification fails. A checksum verifies integrity against the supplied checksum, not publisher authenticity; obtain both files from a trusted source.
@@ -59,8 +59,8 @@ Stop if verification fails. A checksum verifies integrity against the supplied c
 Inspect the package and its dependencies:
 
 ```sh
-dpkg-deb -I cloudflare-abuse-monitor_0.1.3_all.deb
-dpkg-deb -c cloudflare-abuse-monitor_0.1.3_all.deb
+dpkg-deb -I cloudflare-abuse-monitor_0.1.4_all.deb
+dpkg-deb -c cloudflare-abuse-monitor_0.1.4_all.deb
 ```
 
 ## 4. Install the package
@@ -78,13 +78,13 @@ Refresh package indexes and simulate installation:
 
 ```sh
 sudo apt update
-sudo apt install --simulate ./cloudflare-abuse-monitor_0.1.3_all.deb
+sudo apt install --simulate ./cloudflare-abuse-monitor_0.1.4_all.deb
 ```
 
 Review the proposed changes. If satisfactory, install:
 
 ```sh
-sudo apt install ./cloudflare-abuse-monitor_0.1.3_all.deb
+sudo apt install ./cloudflare-abuse-monitor_0.1.4_all.deb
 ```
 
 APT installs missing declared dependencies. The package creates an empty credentials file and initializes a new SQLite database. It does not intentionally enable or start the collection timer on a fresh installation.
@@ -243,7 +243,7 @@ sudo python3 /opt/cloudflare-events/reporter.py --show 1
 
 Review the evidence, provider and reporting method before approval. Suspicious paths are indicators, not proof of compromise or attribution to the network owner. Submit reports manually only when justified. No automatic report generation or submission is scheduled by the supplied timer.
 
-## Operational intelligence (0.1.3)
+## Operational intelligence (0.1.3 and later)
 
 Run `sudo python3 /opt/cloudflare-events/health.py` or add `--json`.
 Exit codes: 0 healthy, 1 warning, 2 error. Health checks database integrity,
@@ -365,4 +365,9 @@ The three JSON files are registered as Debian conffiles. Existing compatible dat
 Locally installed units in `/etc/systemd/system/` take precedence over packaged units. This guide assumes a clean installation, not migration from a manual deployment.
 
 ---
-End of installation guide — version 0.1.3.
+End of installation guide — version 0.1.4.
+
+
+## Long-term evaluation (0.1.4)
+
+See the release guide for optional 7-day and 30-day evaluation. Existing default candidate behavior remains unchanged unless explicitly enabled.
