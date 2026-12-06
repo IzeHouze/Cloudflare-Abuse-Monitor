@@ -74,6 +74,17 @@ Displays candidate IP addresses identified by the server. The server remains aut
 
 Supports report generation, review, status management, abuse contact discovery and report text copying. Report generation follows the configured server policy, not the most recent manual evaluation. The **Reporting policy** button retrieves the live configuration. Generation requires confirmation and is prevented if policy retrieval fails. Job status can be checked manually. Reports are not automatically sent or submitted.
 
+### Sending an approved abuse report
+
+1. Open **Settings & Diagnostics → SMTP settings**. Enter a submission host, port, login name, password, and sender address. For Postfix, a typical setup is `mail.example.net` on port `587`, with a login name such as `jim` and a sender such as `security@example.net`. Postfix must permit the authenticated account to use that envelope sender. STARTTLS and a trusted server certificate are required.
+2. Select a report under **Abuse Reports**, set its status to **Approved**, and confirm **Update report status** with a write-scoped API key.
+3. Open **Draft email**. Review the sender, resolved recipient, subject and report text. If CFAM finds several addresses, select one. Cancel to leave the report approved.
+4. Choose **Approve and send**. When the SMTP server accepts the message, CFAM records the submission and displays **Submitted**.
+
+If CFAM cannot determine whether a send was accepted, the report keeps its open SMTP attempt and blocks another send. Once the original send has finished, open **Resolve email attempt**, look up the displayed Message-ID prefix in the SMTP server logs, and record whether the server accepted it. A confirmed rejection leaves the report **Approved** for another attempt. Providers without a resolved email still use the existing manual submission flow.
+
+The updated desktop, API broker and Core reporter must be deployed together to enable this feature. The existing SQLite schema supports the email attempt and submission timestamps.
+
 ### Settings & Diagnostics
 
 Provides connection settings, certificate selection, connectivity testing, collection history and coverage diagnostics, read-only server configuration and CIDR exclusion management. Exclusion modifications require a write-scoped API key and confirmation. Raw JSON responses remain available.
@@ -84,7 +95,7 @@ Settings are stored in:
 
 `%LOCALAPPDATA%\CloudflareAbuseMonitor\settings.json`
 
-The API key is encrypted using Windows DPAPI with CurrentUser scope. Settings are saved on normal exit. Failed settings loads disable automatic overwrite until settings are explicitly saved. Window size and maximized state are retained.
+The API key and SMTP password are encrypted using Windows DPAPI with CurrentUser scope. Settings are saved on normal exit. Failed settings loads disable automatic overwrite until settings are explicitly saved. Window size and maximized state are retained.
 
 ## Building from Source
 

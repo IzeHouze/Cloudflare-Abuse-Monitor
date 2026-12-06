@@ -56,6 +56,15 @@ class Status(BaseModel):
     reference:str|None=None
 @app.patch(r+'/reports/{id}/status',dependencies=[Depends(write)])
 def update(id:int,body:Status): return rpc('status_update',id=id,status=body.status,reference=body.reference)
+class EmailAttempt(BaseModel):
+    action: Literal['reserve', 'release', 'complete']
+    attempt: str
+    body_sha256: str | None = None
+
+@app.post(r + '/reports/{id}/email-attempt', dependencies=[Depends(write)])
+def email_attempt(id: int, body: EmailAttempt):
+    return rpc('email_attempt', id=id, **body.model_dump())
+
 @app.post(r+'/reports/{id}/refresh',dependencies=[Depends(write)])
 def refresh(id:int): return rpc('refresh',id=id)
 @app.get(r+'/status',dependencies=[Depends(auth)])

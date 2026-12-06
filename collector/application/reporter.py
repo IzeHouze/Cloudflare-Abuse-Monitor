@@ -3,6 +3,7 @@
 import os
 import sys
 import json
+import hashlib
 import sqlite3
 import argparse
 import subprocess
@@ -561,6 +562,10 @@ def get_report(conn, report_id):
     return row
 
 
+EMAIL_ATTEMPT_PREFIX = "smtp-pending:"
+EMAIL_REFERENCE_PREFIX = "smtp:"
+
+
 def update_status(report_id, target, reference=None):
     allowed = {'Approved': {'Pending', 'Deferred'},
                'Deferred': {'Pending', 'Approved'},
@@ -569,6 +574,10 @@ def update_status(report_id, target, reference=None):
     with connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         row = get_report(conn, report_id)
+        if (row['ExternalReference'] or '').startswith(EMAIL_ATTEMPT_PREFIX):
+            raise RuntimeError('Resolve the pending email attempt before changing report status')
+        if reference and reference.startswith((EMAIL_ATTEMPT_PREFIX, EMAIL_REFERENCE_PREFIX)):
+            raise RuntimeError('Reference prefix is reserved for email submissions')
         if row['ReportStatus'] not in allowed[target]:
             raise RuntimeError(f"Cannot transition {row['ReportStatus']} to {target}")
         if target == 'Submitted':
@@ -576,6 +585,45 @@ def update_status(report_id, target, reference=None):
         else:
             conn.execute('UPDATE AbuseReports SET ReportStatus=?, ApprovedDateTime=? WHERE ReportID=?', (target, utc_string() if target == 'Approved' else None, report_id))
     print(f'Report #{report_id}: {target}')
+
+
+def record_email_attempt(report_id, action, attempt, body_sha256=None):
+    """Record one desktop SMTP attempt using the existing submission fields."""
+    pending = EMAIL_ATTEMPT_PREFIX + attempt
+    submitted = EMAIL_REFERENCE_PREFIX + attempt
+    with connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = get_report(conn, report_id)
+        status, reference = row['ReportStatus'], row['ExternalReference']
+        if action == 'complete' and status == 'Submitted' and reference == submitted:
+            return
+        if status != 'Approved':
+            raise RuntimeError('Email submission requires an approved report')
+        if action == 'reserve':
+            body = row['ReportBody'] or ''
+            if not body.strip() or hashlib.sha256(body.encode('utf-8')).hexdigest() != body_sha256:
+                raise RuntimeError('Report text changed. Open a new email draft')
+            if reference == pending:
+                return
+            if reference:
+                raise RuntimeError('A submission reference already exists for this report')
+            conn.execute('UPDATE AbuseReports SET ExternalReference=? WHERE ReportID=?',
+                         (pending, report_id))
+        elif action == 'release' and reference is None:
+            return
+        elif reference != pending:
+            raise RuntimeError('The email attempt does not match this report')
+        elif action == 'release':
+            conn.execute('UPDATE AbuseReports SET ExternalReference=NULL WHERE ReportID=?',
+                         (report_id,))
+        else:
+            now = utc_string()
+            conn.execute(
+                """UPDATE AbuseReports
+                   SET ReportStatus='Submitted', SentDateTime=?, SubmittedDateTime=?, ExternalReference=?
+                   WHERE ReportID=?""",
+                (now, now, submitted, report_id),
+            )
 
 
 def refresh_report(report_id):
