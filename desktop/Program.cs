@@ -49,19 +49,6 @@ sealed partial class MainWindow : Form
 
     readonly Dictionary<TabPage, View> views = new();
 
-    readonly TextBox recipient = new()
-    {
-        Width = 340,
-        ReadOnly = true,
-        PlaceholderText = "No recipient returned"
-    };
-
-    readonly Label destinationStatus = new()
-    {
-        AutoSize = true,
-        Text = "Select a report and load its details."
-    };
-
     View reportView = null!;
     AppSettings settings = new();
     bool busy;
@@ -73,6 +60,7 @@ sealed partial class MainWindow : Form
 
     sealed class View
     {
+        public TableLayoutPanel Layout = null!;
         public SplitContainer? Split;
         public string LastMessage = "Ready";
         public ComboBox? Window;
@@ -206,129 +194,9 @@ sealed partial class MainWindow : Form
             "Candidate details",
             () => Detail(candidates, "candidates"));
 
-        var reports = CreateView("Abuse Reports", true);
+        var reports = CreateView("Abuse Reports", showJsonActions: false);
         reportView = reports;
-        ConfigureReportPages(reports);
-        Add(
-            reports,
-            "Report detail",
-            () => Detail(reports, "reports"));
-        Add(
-            reports,
-            "Report content",
-            () => Detail(reports, "reports", "/content"));
-
-        Add(reports, "Reporting policy", () => ShowReportingPolicy(false));
-        Add(reports, "Generate Reports (Configured Policy)", () => ShowReportingPolicy(true));
-        Add(reports, "Refresh report", () => WithId(reports,
-            id => ConfirmRequest("POST", "reports/" + id + "/refresh")));
-        Add(reports, "Check generation job", () => CheckGenerationJob());
-
-        var status = reportStatus = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Width = 120
-        };
-        status.Items.AddRange(
-            new object[]
-            {
-                "Approved",
-                "Deferred",
-                "Dismissed",
-                "Submitted"
-            });
-        status.SelectedIndex = -1;
-
-        var reference = new TextBox
-        {
-            Width = 200,
-            PlaceholderText = "Submission reference"
-        };
-
-        reports.Actions.Controls.Add(status);
-        reports.Actions.Controls.Add(reference);
-        Add(
-            reports,
-            "Update report status",
-            () => WithId(
-                reports,
-                id =>
-                {
-                    if (status.SelectedIndex < 0 || loadedReportId != reports.Id.Text.Trim())
-                    {
-                        throw new InvalidOperationException("Load report details and select a status first.");
-                    }
-
-                    var payload = new Dictionary<string, string>
-                    {
-                        ["status"] = status.Text
-                    };
-
-                    if (status.Text == "Submitted"
-                        && !string.IsNullOrWhiteSpace(reference.Text))
-                    {
-                        payload["reference"] = reference.Text.Trim();
-                    }
-
-                    return Write(
-                        "PATCH",
-                        "reports/" + id + "/status",
-                        JsonSerializer.Serialize(payload));
-                }));
-
-        reports.Actions.Controls.Add(
-            new Label
-            {
-                Text = "Abuse email:",
-                AutoSize = true
-            });
-        reports.Actions.Controls.Add(recipient);
-        Add(
-            reports,
-            "Copy email",
-            () =>
-            {
-                if (recipient.Text.Length > 0)
-                {
-                    Clipboard.SetText(recipient.Text);
-                }
-
-                return Task.CompletedTask;
-            });
-        Add(reports, "Find recipient", () => Detail(reports, "reports"));
-        reports.Actions.Controls.Add(destinationStatus);
-        reports.Id.TextChanged += (_, _) =>
-        {
-            ClearRecipient();
-            ResetReportSelection();
-        };
-        Add(reports, "Draft email", () => WithId(reports, DraftReportEmail));
-        Add(reports, "Resolve email attempt", () => WithId(reports, ResolveReportEmail));
-        Add(reports, "View report text", () => ShowReportText());
-        Add(reports, "Copy report", () => CopyReportText());
-
-        reports.Grid.CellClick += (_, e) =>
-        {
-            if (e.RowIndex < 0)
-            {
-                return;
-            }
-
-            ClearRecipient();
-            var row = reports.Grid.Rows[e.RowIndex];
-            var fields = new Dictionary<string, string>();
-
-            foreach (DataGridViewCell cell in row.Cells)
-            {
-                fields[cell.OwningColumn.Name] =
-                    Convert.ToString(cell.Value) ?? "";
-            }
-
-            using var doc = JsonDocument.Parse(
-                JsonSerializer.Serialize(fields));
-            ShowRecipient(doc.RootElement);
-            CaptureReport(doc.RootElement);
-        };
+        ConfigureAbuseReports(reports);
 
         var collections = CreateView("Collections");
         ConfigureCollections(collections);
@@ -516,7 +384,7 @@ sealed partial class MainWindow : Form
         }
     }
 
-    View CreateView(string name, bool hasId = false)
+    View CreateView(string name, bool hasId = false, bool showJsonActions = true)
     {
         var page = new TabPage(name);
         var v = new View();
@@ -524,7 +392,7 @@ sealed partial class MainWindow : Form
         views.Add(page, v);
         tabs.TabPages.Add(page);
 
-        var layout = new TableLayoutPanel
+        var layout = v.Layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
@@ -548,32 +416,11 @@ sealed partial class MainWindow : Form
 
         v.Grid.AlternatingRowsDefaultCellStyle.BackColor =
             Color.FromArgb(240, 245, 250);
-        Add(
-            v,
-            "Show / hide JSON",
-            () =>
-            {
-                split.Panel2Collapsed = !split.Panel2Collapsed;
-
-                if (!split.Panel2Collapsed && split.Height > 200)
-                {
-                    split.SplitterDistance = split.Height * 2 / 3;
-                }
-
-                return Task.CompletedTask;
-            });
-        Add(
-            v,
-            "Copy JSON",
-            () =>
-            {
-                if (v.Output.Text.Length > 0)
-                {
-                    Clipboard.SetText(v.Output.Text);
-                }
-
-                return Task.CompletedTask;
-            });
+        if (showJsonActions)
+        {
+            Add(v, "Show / hide JSON", () => ToggleJson(v));
+            Add(v, "Copy JSON", () => CopyJson(v));
+        }
 
         if (hasId)
         {
@@ -666,38 +513,54 @@ sealed partial class MainWindow : Form
         return v;
     }
 
-    void Add(View v, string caption, Func<Task> run)
+    static Task ToggleJson(View view)
     {
-        var b = new Button
+        var split = view.Split!;
+        split.Panel2Collapsed = !split.Panel2Collapsed;
+        if (!split.Panel2Collapsed && split.Height > 200)
         {
-            Text = caption,
-            AutoSize = true
-        };
+            split.SplitterDistance = split.Height * 2 / 3;
+        }
+        return Task.CompletedTask;
+    }
 
-        b.Click += async (_, _) =>
+    static Task CopyJson(View view)
+    {
+        if (view.Output.Text.Length > 0)
         {
-            if (busy)
-            {
-                return;
-            }
+            Clipboard.SetText(view.Output.Text);
+        }
+        return Task.CompletedTask;
+    }
 
-            active = v;
+    Button Add(View v, string caption, Func<Task> run, Control? parent = null)
+    {
+        var button = new Button { Text = caption, AutoSize = true };
+        button.Click += async (_, _) => await RunViewAction(v, run);
+        (parent ?? v.Actions).Controls.Add(button);
+        return button;
+    }
 
-            try
-            {
-                await run();
-            }
-            catch (Exception ex)
-            {
-                message.Text = ex.Message;
-            }
-            finally
-            {
-                v.LastMessage = message.Text;
-            }
-        };
+    async Task RunViewAction(View view, Func<Task> run)
+    {
+        if (busy)
+        {
+            return;
+        }
 
-        v.Actions.Controls.Add(b);
+        active = view;
+        try
+        {
+            await run();
+        }
+        catch (Exception ex)
+        {
+            message.Text = ex.Message;
+        }
+        finally
+        {
+            view.LastMessage = message.Text;
+        }
     }
 
     Task WithId(View v, Func<string, Task> run)
@@ -736,6 +599,13 @@ sealed partial class MainWindow : Form
         }
     }
 
+    async Task<JsonElement> ReadApiResponse(string method, string route, string? json = null)
+    {
+        JsonElement result = default;
+        await Request(method, route, json, root => result = root.Clone());
+        return result;
+    }
+
     async Task Request(
         string method,
         string route,
@@ -747,15 +617,6 @@ sealed partial class MainWindow : Form
         if (string.IsNullOrWhiteSpace(key.Text))
         {
             throw new InvalidOperationException("Enter an API key.");
-        }
-
-        if (active == reportView
-            && !route.EndsWith("/email-attempt", StringComparison.Ordinal)
-            && route != "reports/"
-                + Uri.EscapeDataString(reportView.Id.Text.Trim())
-                + "/content")
-        {
-            ClearRecipient();
         }
 
         var wasBusy = busy;
@@ -807,8 +668,8 @@ sealed partial class MainWindow : Form
                     }
                     throw new InvalidOperationException(message.Text + detail);
                 }
-                using var policyDocument = JsonDocument.Parse(raw);
-                inspect(policyDocument.RootElement);
+                using var responseDocument = JsonDocument.Parse(raw);
+                inspect(responseDocument.RootElement);
                 return;
             }
             message.Text += OperationWindowLabel(route);
@@ -849,15 +710,6 @@ sealed partial class MainWindow : Form
                     }
                 }
 
-                if (response.IsSuccessStatusCode
-                    && active == reportView
-                    && method == "GET"
-                    && route == "reports/"
-                        + Uri.EscapeDataString(
-                            reportView.Id.Text.Trim()))
-                {
-                    ShowRecipient(doc.RootElement);
-                }
             }
             catch (JsonException)
             {
@@ -874,23 +726,6 @@ sealed partial class MainWindow : Form
             busy = wasBusy;
             tabs.Enabled = !wasBusy;
         }
-    }
-
-    void ClearRecipient()
-    {
-        recipient.Clear();
-        destinationStatus.Text =
-            "Select a report and load its details.";
-    }
-
-    void ShowRecipient(JsonElement root)
-    {
-        var result = AbuseContactLookup.Find(root);
-        recipient.Text = string.Join("; ", result.Addresses);
-        destinationStatus.Text = result.Addresses.Length == 0
-            ? "No abuse email returned; inspect report JSON."
-            : $"{result.Source} | Contact: {result.Status} "
-                + $"| Method: {result.Method} — review before sending.";
     }
 
     void Populate(JsonElement root)

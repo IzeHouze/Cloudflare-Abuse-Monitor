@@ -4,38 +4,7 @@ using System.Text.RegularExpressions;
 
 sealed partial class MainWindow
 {
-    ComboBox reportStatus = null!;
-    string loadedReportId = "";
-    string reportText = "";
     bool displayLocalTime;
-
-    void ResetReportSelection()
-    {
-        loadedReportId = "";
-        reportText = "";
-        reportStatus.SelectedIndex = -1;
-    }
-
-    void CaptureReport(JsonElement root)
-    {
-        if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("ReportID", out var id) ||
-            id.ToString() != reportView.Id.Text.Trim())
-        {
-            return;
-        }
-
-        if (root.TryGetProperty("ReportStatus", out var status))
-        {
-            loadedReportId = id.ToString();
-            reportStatus.SelectedIndex = reportStatus.Items.IndexOf(status.ToString());
-        }
-
-        if (root.TryGetProperty("ReportBody", out var body))
-        {
-            reportText = body.ToString();
-        }
-    }
 
     Task ShowReportText()
     {
@@ -123,15 +92,6 @@ sealed partial class MainWindow
 
     void PresentResponse(string route, JsonElement root)
     {
-        if (active == reportView && route.StartsWith("reports/", StringComparison.Ordinal))
-        {
-            CaptureReport(root);
-            if (route.EndsWith("/content", StringComparison.Ordinal) && reportText.Length > 0)
-            {
-                ShowReportText();
-            }
-        }
-
         if (route.StartsWith("evaluation/detail?", StringComparison.Ordinal) &&
             root.ValueKind == JsonValueKind.Object &&
             root.TryGetProperty("Thresholds", out var thresholds) &&

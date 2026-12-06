@@ -111,33 +111,24 @@ sealed partial class MainWindow
         }
         if (MessageBox.Show(policy + "\n\nGenerate reports now? Configuration may change before the job runs.",
             "Confirm report generation", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
-            await Request("POST", "reports/generate");
+        {
+            var job = await ReadApiResponse("POST", "reports/generate");
+            generationJob = job.GetProperty("id").ToString();
+            PresentReportPayload(job, show: true);
+            message.Text = "Report generation started. Use Generation > Check latest job.";
+        }
     }
 
-    Task CheckGenerationJob()
+    async Task CheckGenerationJob()
     {
-        if (generationJob.Length == 0) throw new InvalidOperationException("Generate reports first, or use Evaluation > Job status with a known job ID.");
-        return Request("GET", "jobs/" + Uri.EscapeDataString(generationJob));
-    }
-
-    void ConfigureReportPages(View view)
-    {
-        var limit = new NumericUpDown { Minimum = 1, Maximum = 200, Value = 50, Width = 65 };
-        var offset = new NumericUpDown { Minimum = 0, Maximum = 1000000, Width = 90 };
-        view.Actions.Controls.Add(new Label { Text = "Limit", AutoSize = true });
-        view.Actions.Controls.Add(limit);
-        view.Actions.Controls.Add(new Label { Text = "Offset", AutoSize = true });
-        view.Actions.Controls.Add(offset);
-        Task Load() => Request("GET", $"reports?limit={limit.Value:0}&offset={offset.Value:0}");
-        Add(view, "Refresh list", Load);
-        Add(view, "Previous page", async () => { offset.Value = Math.Max(0, offset.Value - limit.Value); await Load(); });
-        Add(view, "Next page", async () => { offset.Value = Math.Min(offset.Maximum, offset.Value + limit.Value); await Load(); });
+        if (generationJob.Length == 0)
+            throw new InvalidOperationException("Generate reports first, or use Evaluation > Job status with a known job ID.");
+        var job = await ReadApiResponse("GET", "jobs/" + Uri.EscapeDataString(generationJob));
+        PresentReportPayload(job, show: true);
     }
 
     void PresentExtended(string route, JsonElement root)
     {
-        if (route == "reports/generate" && root.ValueKind == JsonValueKind.Object && root.TryGetProperty("id", out var id))
-            generationJob = id.ToString();
         if (!route.StartsWith("evaluation/detail", StringComparison.Ordinal) || root.ValueKind != JsonValueKind.Object) return;
         var rows = new List<(string Window, string IP, string Metric, string Value, string Threshold, string Remaining)>();
         void ReadWindow(string window, JsonElement data)

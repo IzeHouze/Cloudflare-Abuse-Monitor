@@ -70,15 +70,8 @@ sealed partial class MainWindow
         return Task.CompletedTask;
     }
 
-    async Task<JsonElement> EmailApi(string method, string route, string? json = null)
-    {
-        JsonElement result = default;
-        await Request(method, route, json, root => result = root.Clone());
-        return result;
-    }
-
     Task<JsonElement> EmailAttempt(string route, string action, string attempt, string? digest = null) =>
-        EmailApi("POST", route + "/email-attempt", JsonSerializer.Serialize(new
+        ReadApiResponse("POST", route + "/email-attempt", JsonSerializer.Serialize(new
         {
             action,
             attempt,
@@ -90,14 +83,13 @@ sealed partial class MainWindow
         await RunEmailWorkflow(async () =>
         {
             var route = "reports/" + id;
-            var report = await EmailApi("GET", route);
+            var report = await ReadApiResponse("GET", route);
+            CaptureReport(report);
             if (report.GetProperty("ReportStatus").GetString() != "Approved")
                 throw new InvalidOperationException("Approve this report before drafting its email.");
             if (PendingEmailAttempt(report) != null)
                 throw new InvalidOperationException("This report has an open email attempt. Use Resolve email attempt.");
 
-            ShowRecipient(report);
-            CaptureReport(report);
             var contact = AbuseContactLookup.Find(report);
             if (contact.Addresses.Length == 0)
                 throw new InvalidOperationException("No abuse email address was resolved for this report.");
@@ -133,7 +125,7 @@ sealed partial class MainWindow
             }
 
             string digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body)));
-            await EmailAttempt(route, "reserve", attempt, digest);
+            CaptureReport(await EmailAttempt(route, "reserve", attempt, digest));
             message.Text = $"Sending report #{id}…";
             try
             {
@@ -144,7 +136,7 @@ sealed partial class MainWindow
             {
                 try
                 {
-                    await EmailAttempt(route, "release", attempt);
+                    CaptureReport(await EmailAttempt(route, "release", attempt));
                 }
                 catch (Exception releaseError)
                 {
@@ -175,7 +167,8 @@ sealed partial class MainWindow
         await RunEmailWorkflow(async () =>
         {
             var route = "reports/" + id;
-            var report = await EmailApi("GET", route);
+            var report = await ReadApiResponse("GET", route);
+            CaptureReport(report);
             var attempt = PendingEmailAttempt(report);
             if (attempt == null)
                 throw new InvalidOperationException("This report has no unresolved email attempt.");
@@ -210,7 +203,7 @@ sealed partial class MainWindow
                     ShowEmailSubmission(id, await EmailAttempt(route, "complete", attempt));
                     break;
                 case DialogResult.No:
-                    await EmailAttempt(route, "release", attempt);
+                    CaptureReport(await EmailAttempt(route, "release", attempt));
                     message.Text = $"Report #{id} remains Approved and can be emailed again.";
                     break;
                 default:
@@ -245,14 +238,6 @@ sealed partial class MainWindow
     void ShowEmailSubmission(string id, JsonElement submitted)
     {
         string status = submitted.GetProperty("ReportStatus").GetString()!;
-        if (reportView.Grid.Columns.Contains("ReportID") && reportView.Grid.Columns.Contains("ReportStatus"))
-        {
-            foreach (DataGridViewRow row in reportView.Grid.Rows)
-            {
-                if (Convert.ToString(row.Cells["ReportID"].Value) == id)
-                    row.Cells["ReportStatus"].Value = status;
-            }
-        }
         CaptureReport(submitted);
         message.Text = $"Report #{id} marked {status}.";
     }
