@@ -1,4 +1,4 @@
-import socketserver, socket, os, json, sqlite3, sys, subprocess, threading, uuid, ipaddress, contextlib, io, time
+import re, socketserver, socket, os, json, sqlite3, sys, subprocess, threading, uuid, ipaddress, contextlib, io, time
 from collections import defaultdict
 from datetime import timedelta
 from pathlib import Path
@@ -129,14 +129,22 @@ def dispatch(d):
     if op in ('exclusions_list','exclusions_add','exclusions_remove'):
         return exclusions(op.split('_')[1], a)
     if op=='reports': return query('SELECT ReportID,ClientIP,ProviderName,ThreatScore,EventCount,ReportStatus,ReportingMethod,CreatedDateTime FROM AbuseReports ORDER BY ReportID DESC LIMIT ? OFFSET ?', (integer(a.get('limit',50),1,200),integer(a.get('offset',0),0,1000000)))
-    if op in ('report','content','status_update','refresh'):
+    if op in ('report','content','status_update','refresh','email_attempt'):
         rid=integer(a.get('id'),1,9223372036854775807)
         rows=query('SELECT * FROM AbuseReports WHERE ReportID=?',(rid,))
         if not rows: raise Fault(404,'Report not found')
         if op=='report': return rows[0]
         if op=='content': return {'ReportID':rid,'ReportBody':rows[0]['ReportBody']}
         try:
-            if op=='refresh': reporter.refresh_report(rid)
+            if op=='email_attempt':
+                action, attempt, digest = a.get('action'), a.get('attempt'), a.get('body_sha256')
+                if (action not in ('reserve', 'release', 'complete')
+                    or not isinstance(attempt, str) or not re.fullmatch(r'[0-9a-f]{32}', attempt)
+                    or (action == 'reserve' and
+                        (not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest)))):
+                    raise Fault(400, 'Invalid email attempt')
+                reporter.record_email_attempt(rid, action, attempt, digest)
+            elif op=='refresh': reporter.refresh_report(rid)
             else:
                 target=a.get('status'); ref=a.get('reference')
                 if target not in ('Approved','Deferred','Dismissed','Submitted') or (ref is not None and (target!='Submitted' or not isinstance(ref,str) or len(ref)>500)): raise Fault(400,'Invalid status or reference')

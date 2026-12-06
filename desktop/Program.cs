@@ -302,6 +302,8 @@ sealed partial class MainWindow : Form
             ClearRecipient();
             ResetReportSelection();
         };
+        Add(reports, "Draft email", () => WithId(reports, DraftReportEmail));
+        Add(reports, "Resolve email attempt", () => WithId(reports, ResolveReportEmail));
         Add(reports, "View report text", () => ShowReportText());
         Add(reports, "Copy report", () => CopyReportText());
 
@@ -374,6 +376,7 @@ sealed partial class MainWindow : Form
             });
         Add(config, "Select client certificate", SelectClientCertificate);
         Add(config, "Clear client certificate", ClearClientCertificate);
+        Add(config, "SMTP settings", ConfigureSmtp);
         Add(
             config,
             "Test connection",
@@ -496,18 +499,20 @@ sealed partial class MainWindow : Form
         };
     }
 
-    void SaveSettings()
+    bool SaveSettings()
     {
         try
         {
             settings.Save(url.Text.Trim(), key.Text.Trim(), this);
             settingsLoaded = true;
             message.Text = "Settings saved";
+            return true;
         }
         catch (Exception ex)
         {
             MessageBox.Show(
                 "Unable to save settings: " + ex.Message);
+            return false;
         }
     }
 
@@ -745,6 +750,7 @@ sealed partial class MainWindow : Form
         }
 
         if (active == reportView
+            && !route.EndsWith("/email-attempt", StringComparison.Ordinal)
             && route != "reports/"
                 + Uri.EscapeDataString(reportView.Id.Text.Trim())
                 + "/content")
@@ -752,6 +758,7 @@ sealed partial class MainWindow : Form
             ClearRecipient();
         }
 
+        var wasBusy = busy;
         busy = true;
         tabs.Enabled = false;
         message.Text = "Requesting " + route;
@@ -785,7 +792,21 @@ sealed partial class MainWindow : Form
             if (inspect != null)
             {
                 if (!response.IsSuccessStatusCode)
-                    throw new InvalidOperationException("Unable to retrieve reporting policy: HTTP " + (int)response.StatusCode);
+                {
+                    var detail = "";
+                    try
+                    {
+                        using var error = JsonDocument.Parse(raw);
+                        if (error.RootElement.ValueKind == JsonValueKind.Object
+                            && error.RootElement.TryGetProperty("detail", out var value)
+                            && value.ValueKind == JsonValueKind.String)
+                            detail = " — " + value.GetString();
+                    }
+                    catch (JsonException)
+                    {
+                    }
+                    throw new InvalidOperationException(message.Text + detail);
+                }
                 using var policyDocument = JsonDocument.Parse(raw);
                 inspect(policyDocument.RootElement);
                 return;
@@ -850,8 +871,8 @@ sealed partial class MainWindow : Form
         finally
         {
             active.LastMessage = message.Text;
-            busy = false;
-            tabs.Enabled = true;
+            busy = wasBusy;
+            tabs.Enabled = !wasBusy;
         }
     }
 

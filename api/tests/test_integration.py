@@ -91,6 +91,52 @@ class Integration(unittest.TestCase):
         self.assertEqual(request('PATCH','/api/v1/reports/1/status','write',{'status':'Submitted'})[0],200)
         self.assertEqual(request('PATCH','/api/v1/reports/1/status','write',{'status':'Approved'})[0],409)
 
+    def test_email_submission_lifecycle(self):
+        stamp = self.now.strftime('%Y-%m-%dT%H:%M:%SZ')
+        report_body = 'Review this report.\nEvidence in UTC.'
+        with contextlib.closing(sqlite3.connect(self.db)) as c:
+            c.execute(
+                """INSERT INTO AbuseReports
+                   (ClientIP, FirstObserved, LastObserved, EventCount, CreatedDateTime, ReportBody)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                ('192.0.2.1', stamp, stamp, 1, stamp, report_body),
+            )
+            c.commit()
+        route = '/api/v1/reports/1'
+        attempt = 'a' * 32
+        digest = hashlib.sha256(report_body.encode()).hexdigest()
+
+        def email(action, code, token=attempt, body_sha256=None, key='write'):
+            status, data = request('POST', route + '/email-attempt', key, {
+                'action': action, 'attempt': token, 'body_sha256': body_sha256,
+            })
+            self.assertEqual(status, code, data)
+            return data
+
+        email('reserve', 403, body_sha256=digest, key='read')
+        email('reserve', 409, body_sha256=digest)
+        self.assertEqual(request('PATCH', route + '/status', 'write', {'status': 'Approved'})[0], 200)
+        email('reserve', 400, token='bad', body_sha256=digest)
+        email('reserve', 409, body_sha256='0' * 64)
+        self.assertEqual(email('reserve', 200, body_sha256=digest)['ExternalReference'], 'smtp-pending:' + attempt)
+        email('reserve', 200, body_sha256=digest)
+        email('reserve', 409, token='b' * 32, body_sha256=digest)
+        email('complete', 409, token='b' * 32)
+        email('release', 409, token='b' * 32)
+        self.assertEqual(request('PATCH', route + '/status', 'write', {'status': 'Submitted'})[0], 409)
+        self.assertEqual(request('PATCH', route + '/status', 'write', {'status': 'Deferred'})[0], 409)
+
+        self.assertIsNone(email('release', 200)['ExternalReference'])
+        self.assertEqual(self.get('reports/1')['ReportStatus'], 'Approved')
+        email('reserve', 200, token='b' * 32, body_sha256=digest)
+        email('release', 409)
+        completed = email('complete', 200, token='b' * 32)
+        self.assertEqual(completed['ReportStatus'], 'Submitted')
+        self.assertEqual(completed['ExternalReference'], 'smtp:' + 'b' * 32)
+        self.assertEqual(email('complete', 200, token='b' * 32), completed)
+        self.assertEqual(self.get('reports/1')['SentDateTime'], completed['SubmittedDateTime'])
+        email('reserve', 409, body_sha256=digest)
+
     def test_legacy_reads(self):
         for route in ('health','versions','health/detail','status','statistics','statistics/classifications','scores','candidates','reports','evaluation/detail','collections','configuration','exclusions','openapi.json'): self.get(route)
         self.assertEqual(self.get('openapi.json')['info']['version'],'0.3.0')

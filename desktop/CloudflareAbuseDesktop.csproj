@@ -8,4 +8,7 @@
     <Nullable>enable</Nullable>
     <ApplicationIcon>Assets\Sentinel.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MailKit" Version="5.0.0" />
+  </ItemGroup>
 </Project>
