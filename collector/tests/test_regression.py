@@ -5,6 +5,7 @@ import shutil
 import sys
 import json
 import hashlib
+from contextlib import closing
 from pathlib import Path
 from datetime import datetime, timezone
 from unittest.mock import patch
@@ -92,7 +93,7 @@ class Regression(unittest.TestCase):
         self.assertEqual(self.conn.execute('SELECT Status FROM CollectionHistory').fetchone()[0],'Failed')
 
     def test_legacy_schema(self):
-        with sqlite3.connect(":memory:") as old:
+        with closing(sqlite3.connect(":memory:")) as old:
             old.executescript((Path(__file__).parent/"schema-0.1.3.sql").read_text())
             initdb.check_structure(old, (APP/"schema.sql").read_text())
             old.execute("DROP INDEX UX_Reports_ActiveIP")

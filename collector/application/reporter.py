@@ -9,6 +9,7 @@ import argparse
 import subprocess
 
 from collections import Counter
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone, timedelta
 
 from registry import lookup_ip
@@ -36,12 +37,11 @@ def load_config():
         return json.load(file)
 
 
+@contextmanager
 def connect():
-
-    conn = sqlite3.connect(DB_PATH, timeout=30)
-    conn.row_factory = sqlite3.Row
-
-    return conn
+    with closing(sqlite3.connect(DB_PATH, timeout=30)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        yield conn
 
 
 def get_candidates():
