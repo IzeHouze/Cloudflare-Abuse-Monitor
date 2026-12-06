@@ -6,6 +6,53 @@ sealed partial class MainWindow
 {
     bool displayLocalTime;
 
+    static TableLayoutPanel AddControlGroup(TableLayoutPanel parent, int column, string title, int row = 0)
+    {
+        var group = new GroupBox
+        {
+            Text = title,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(8)
+        };
+        var fields = new TableLayoutPanel { ColumnCount = 1, Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
+        group.Controls.Add(fields);
+        parent.Controls.Add(group, column, row);
+        return fields;
+    }
+
+    static FlowLayoutPanel AddControlRow(TableLayoutPanel parent, int? row = null)
+    {
+        var controls = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = Padding.Empty
+        };
+        parent.Controls.Add(controls, 0, row ?? parent.RowCount++);
+        return controls;
+    }
+
+    static Label ControlRowLabel(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(3, 7, 3, 0) };
+
+    static TableLayoutPanel CreateFieldLayout()
+    {
+        var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
+        fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        return fields;
+    }
+
+    static void AddLabeledField(TableLayoutPanel fields, string label, Control control)
+    {
+        int row = fields.RowCount++;
+        fields.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+        control.Dock = DockStyle.Fill;
+        fields.Controls.Add(control, 1, row);
+    }
+
     Task ShowReportText()
     {
         if (string.IsNullOrWhiteSpace(reportText))

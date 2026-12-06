@@ -204,19 +204,9 @@ sealed partial class MainWindow : Form
         var exclusions = CreateView("Exclusions", true);
         ConfigureExclusions(exclusions);
 
-        var config = CreateView("Settings & Diagnostics");
-        Add(config, "Core configuration", () => Request("GET", "configuration"));
-        Add(config, "Versions", () => Request("GET", "versions"));
-        var localTime = new CheckBox { Text = "Display local time", AutoSize = true };
-        config.Actions.Controls.Add(localTime);
-        localTime.CheckedChanged += (_, _) =>
-        {
-            displayLocalTime = localTime.Checked;
-            foreach (var view in views.Values)
-            {
-                view.Grid.Invalidate();
-            }
-        };
+        var config = CreateView("Settings & Diagnostics", showJsonActions: false);
+        ConfigureSettingsPage(config);
+
         tabs.SelectedIndexChanged += (_, _) =>
         {
             if (tabs.SelectedTab != null && views.TryGetValue(tabs.SelectedTab, out var selected))
@@ -225,43 +215,6 @@ sealed partial class MainWindow : Form
                 message.Text = selected.LastMessage;
             }
         };
-        config.Actions.Controls.AddRange(
-            new Control[]
-            {
-                new Label
-                {
-                    Text = "API URL",
-                    AutoSize = true
-                },
-                url,
-                new Label
-                {
-                    Text = "API key",
-                    AutoSize = true
-                },
-                key,
-                clientCertificateStatus
-            });
-        Add(config, "Select client certificate", SelectClientCertificate);
-        Add(config, "Clear client certificate", ClearClientCertificate);
-        Add(config, "SMTP settings", ConfigureSmtp);
-        Add(
-            config,
-            "Test connection",
-            () => Request("GET", "health"));
-        Add(
-            config,
-            "OpenAPI",
-            () => Request("GET", "openapi.json"));
-        Add(
-            config,
-            "Save settings",
-            () =>
-            {
-                SaveSettings();
-                return Task.CompletedTask;
-            });
-
         scores.Grid.ContextMenuStrip!.Items.Add(
             "View candidate",
             null,
@@ -326,6 +279,7 @@ sealed partial class MainWindow : Form
             }
 
             UpdateClientCertificateStatus();
+            UpdateSmtpSummary();
             key.Text = settings.GetApiKey();
             Width = Math.Max(
                 MinimumSize.Width,

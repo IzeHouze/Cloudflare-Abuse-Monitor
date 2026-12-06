@@ -65,11 +65,11 @@ sealed partial class MainWindow
         groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56));
         groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
         layout.Controls.Add(groups, 0, 1);
-        var report = ReportGroup(groups, 0, "Selected report");
-        var email = ReportGroup(groups, 1, "Email submission");
+        var report = AddControlGroup(groups, 0, "Selected report");
+        var email = AddControlGroup(groups, 1, "Email submission");
 
-        var reportActions = ReportControlRow(report);
-        reportActions.Controls.Add(ReportLabel("Report ID"));
+        var reportActions = AddControlRow(report);
+        reportActions.Controls.Add(ControlRowLabel("Report ID"));
         view.Id.Width = 70;
         view.Id.PlaceholderText = "";
         view.Id.AccessibleName = "Report ID";
@@ -85,15 +85,15 @@ sealed partial class MainWindow
             ("Copy report text", CopyReportText),
             ("Refresh report content", () => WithId(view, RefreshReportContent)));
 
-        var statusActions = ReportControlRow(report);
-        statusActions.Controls.Add(ReportLabel("Status"));
+        var statusActions = AddControlRow(report);
+        statusActions.Controls.Add(ControlRowLabel("Status"));
         reportStatus.Items.AddRange(new object[] { "Approved", "Deferred", "Dismissed", "Submitted" });
         reportStatus.AccessibleName = "New report status";
         statusActions.Controls.Add(reportStatus);
         Add(view, "Update status", () => WithId(view, UpdateReportStatus), statusActions);
         selectedReportStatus.Margin = new Padding(6, 7, 3, 0);
         statusActions.Controls.Add(selectedReportStatus);
-        var referenceActions = ReportControlRow(report);
+        var referenceActions = AddControlRow(report);
         referenceActions.Controls.Add(submissionReference);
         referenceActions.Visible = false;
         reportStatus.SelectedIndexChanged += (_, _) =>
@@ -101,8 +101,8 @@ sealed partial class MainWindow
             referenceActions.Visible = reportStatus.Text == "Submitted";
         };
 
-        var emailActions = ReportControlRow(email);
-        emailActions.Controls.Add(ReportLabel("To"));
+        var emailActions = AddControlRow(email);
+        emailActions.Controls.Add(ControlRowLabel("To"));
         recipient.AccessibleName = "Abuse email recipient";
         emailActions.Controls.Add(recipient);
         Add(view, "Copy email", () =>
@@ -112,17 +112,17 @@ sealed partial class MainWindow
             return Task.CompletedTask;
         }, emailActions);
 
-        var sendActions = ReportControlRow(email);
+        var sendActions = AddControlRow(email);
         draftReportButton = Add(view, "Draft email", () => WithId(view, DraftReportEmail), sendActions);
         resolveReportButton = Add(view, "Resolve email attempt", () => WithId(view, ResolveReportEmail), sendActions);
         destinationStatus.Margin = new Padding(3, 2, 3, 5);
         email.Controls.Add(destinationStatus, 0, email.RowCount++);
         email.SizeChanged += (_, _) => destinationStatus.MaximumSize = new Size(Math.Max(100, email.ClientSize.Width - 10), 0);
 
-        var footer = ReportControlRow(layout, 3);
-        footer.Controls.Add(ReportLabel("Rows per page"));
+        var footer = AddControlRow(layout, 3);
+        footer.Controls.Add(ControlRowLabel("Rows per page"));
         footer.Controls.Add(limit);
-        footer.Controls.Add(ReportLabel("Offset"));
+        footer.Controls.Add(ControlRowLabel("Offset"));
         footer.Controls.Add(offset);
         Add(view, "Previous page", () => LoadPage(Math.Max(0, offset.Value - limit.Value)), footer);
         Add(view, "Next page", () => LoadPage(Math.Min(offset.Maximum, offset.Value + limit.Value)), footer);
@@ -160,37 +160,6 @@ sealed partial class MainWindow
         button.Disposed += (_, _) => menu.Dispose();
         parent.Controls.Add(button);
     }
-
-    static TableLayoutPanel ReportGroup(TableLayoutPanel parent, int column, string title)
-    {
-        var group = new GroupBox
-        {
-            Text = title,
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(8)
-        };
-        var fields = new TableLayoutPanel { ColumnCount = 1, Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
-        group.Controls.Add(fields);
-        parent.Controls.Add(group, column, 0);
-        return fields;
-    }
-
-    static FlowLayoutPanel ReportControlRow(TableLayoutPanel parent, int? row = null)
-    {
-        var controls = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = Padding.Empty
-        };
-        parent.Controls.Add(controls, 0, row ?? parent.RowCount++);
-        return controls;
-    }
-
-    static Label ReportLabel(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(3, 7, 3, 0) };
 
     static string ReportCell(DataGridViewRow? row, string field) =>
         row?.DataGridView?.Columns.Contains(field) == true ? Convert.ToString(row.Cells[field].Value) ?? "" : "";

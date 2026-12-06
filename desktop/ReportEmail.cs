@@ -20,22 +20,22 @@ sealed partial class MainWindow
             MaximizeBox = false,
             MinimizeBox = false
         };
-        var fields = EmailFields();
+        var fields = CreateFieldLayout();
         var host = new TextBox { Text = settings.SmtpHost };
         var port = new NumericUpDown { Minimum = 1, Maximum = 65535, Value = Math.Clamp(settings.SmtpPort, 1, 65535) };
         var username = new TextBox { Text = settings.SmtpUsername };
         var password = new TextBox { Text = settings.GetSmtpPassword(), UseSystemPasswordChar = true };
         var from = new TextBox { Text = settings.SmtpFrom };
-        AddEmailField(fields, "SMTP host (STARTTLS)", host);
-        AddEmailField(fields, "Port", port);
-        AddEmailField(fields, "Login name", username);
-        AddEmailField(fields, "Password", password);
-        AddEmailField(fields, "Send email as", from);
+        AddLabeledField(fields, "SMTP host (STARTTLS)", host);
+        AddLabeledField(fields, "Port", port);
+        AddLabeledField(fields, "Login name", username);
+        AddLabeledField(fields, "Password", password);
+        AddLabeledField(fields, "Send email as", from);
         dialog.Controls.Add(fields);
 
         var save = new Button { Text = "Save SMTP settings", AutoSize = true };
         var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
-        AddEmailField(fields, "", EmailButtons(save, cancel));
+        AddLabeledField(fields, "", EmailButtons(save, cancel));
         dialog.AcceptButton = save;
         dialog.CancelButton = cancel;
         save.Click += (_, _) =>
@@ -255,15 +255,15 @@ sealed partial class MainWindow
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var headers = EmailFields();
+        var headers = CreateFieldLayout();
         var recipients = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
         recipients.Items.AddRange(contact.Addresses);
         if (contact.Addresses.Length == 1)
             recipients.SelectedIndex = 0;
-        AddEmailField(headers, "From", new TextBox { Text = from, ReadOnly = true });
-        AddEmailField(headers, "To", recipients);
-        AddEmailField(headers, "Contact", new Label { Text = $"{contact.Source} | {contact.Status} | {contact.Method}", AutoSize = true });
-        AddEmailField(headers, "Subject", new TextBox { Text = subject, ReadOnly = true });
+        AddLabeledField(headers, "From", new TextBox { Text = from, ReadOnly = true });
+        AddLabeledField(headers, "To", recipients);
+        AddLabeledField(headers, "Contact", new Label { Text = $"{contact.Source} | {contact.Status} | {contact.Method}", AutoSize = true });
+        AddLabeledField(headers, "Subject", new TextBox { Text = subject, ReadOnly = true });
         layout.Controls.Add(headers);
         layout.Controls.Add(new TextBox
         {
@@ -280,22 +280,6 @@ sealed partial class MainWindow
         dialog.CancelButton = cancel;
         dialog.Controls.Add(layout);
         return dialog.ShowDialog(this) == DialogResult.OK ? (string?)recipients.SelectedItem : null;
-    }
-
-    static TableLayoutPanel EmailFields()
-    {
-        var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        return fields;
-    }
-
-    static void AddEmailField(TableLayoutPanel fields, string label, Control control)
-    {
-        int row = fields.RowCount++;
-        fields.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
-        control.Dock = DockStyle.Fill;
-        fields.Controls.Add(control, 1, row);
     }
 
     static FlowLayoutPanel EmailButtons(Button primary, Button cancel)

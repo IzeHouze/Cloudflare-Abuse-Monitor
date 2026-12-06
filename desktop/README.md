@@ -87,7 +87,7 @@ The updated desktop, API broker and Core reporter must be deployed together to e
 
 ### Settings & Diagnostics
 
-Provides connection settings, certificate selection, connectivity testing, collection history and coverage diagnostics, read-only server configuration and CIDR exclusion management. Exclusion modifications require a write-scoped API key and confirmation. Raw JSON responses remain available.
+The **API connection** group contains the API URL, API key, client certificate and inline connection test. **SMTP** shows the configured server and sender and opens the SMTP editor. **Display** controls local-time formatting. Select **Show diagnostics** for live Core configuration, component versions, OpenAPI and JSON controls. Collection history and CIDR exclusion management remain available on their respective tabs.
 
 ## Application Settings
 
